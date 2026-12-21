@@ -5,40 +5,56 @@
 
 Run NPU inference through one Rust scheduler and Python CLI or loopback HTTP server across Tenstorrent Tensix, Mobilint ARIES, DEEPX DX-M1, and Qualcomm QCS6490 DragonWing.
 
-## Install and run
+## Quickstart (for agents)
 
-Clone the repository with Git, a C toolchain, Rust stable, and `uv`. The first build
-fetches the pinned Rust dependencies. The mock prompt needs no model download.
+Last run on Linux x86_64 with Python 3.14.0, Rust 1.100.1 and uv 0.9.8. The mock commands need no device and no model download.
+
+```sh
+uname -sm                # Linux x86_64
+uv --version             # uv 0.9.8 in the last run
+uv python find 3.14      # a CPython 3.14 path (requires-python >=3.14); uv venv downloads one if missing
+rustc --version          # rustc 1.85 or newer; 1.100 or newer with --features aries,dxm1
+cc --version             # any C compiler and linker for Cargo
+df -Pk "${TMPDIR:-/tmp}" | awk 'NR==2 {print ($4 >= 1048576) ? "disk-ok" : "need 1 GiB"}'   # disk-ok
+tensix-runner info       # needs the device: Tensix route only, prints the device info
+```
+
+There is no release tag yet, so install from `main`. `Cargo.lock` pins every Rust crate, maturin builds with `locked = true`, and the package has no Python runtime dependencies.
 
 ```sh
 git clone https://github.com/XylolabsInc/xyloNPU.git && cd xyloNPU
-work=$(mktemp -d /tmp/xylo-npu.XXXXXX) && export CARGO_TARGET_DIR="$work/target"
-uv venv --python 3.14 "$work/venv" && . "$work/venv/bin/activate" && uv pip install .
-xylo-npu run fixture/tiny-DEEPX "Hello" --mock
+work=$(mktemp -d "${TMPDIR:-/tmp}/xylo-npu.XXXXXX") && export CARGO_TARGET_DIR="$work/target"
+uv venv --python 3.14 "$work/venv" && . "$work/venv/bin/activate"
+uv pip install .
 ```
 
-Expect `mock dx-m1`. Omit the prompt to read stdin. Use `--max-new 1` to stop after prefill.
-
-## Quickstart for agents
-
-In the activated environment, run these commands in order. They work offline.
+Smoke test, offline:
 
 ```sh
-xylo-npu doctor --mock --json
-xylo-npu resolve fixture/tiny-Mobilint-ARIES --mock --json
-xylo-npu run fixture/tiny-QC "Hello" --mock --json
+xylo-npu run fixture/tiny-DEEPX "Hello" --mock     # mock dx-m1
 ```
 
-Expect exit 0, device `mock:0` on the ARIES route, and `"text": "mock qcs6490"`
-in the reply. With `--json`, success writes one object to stdout. Exit 2 writes
-`error.code`, `error.message`, and `error.hint` to stderr. An interrupt exits 130.
-A `memory_budget` error includes the byte counts when the plan exceeds capacity.
+Each of these exits 0 and prints one JSON object:
 
-Use `xylo-npu resolve Xylolabs/hydra-1-flash-Strata-tt-model --catalog --json`
-to check a suffix alone. It returns `tensix`. Plain `resolve` also needs an
-eligible device and checks its placement, health and memory plan.
-`doctor REPO --path DIR` checks a full local export and reports the inventory.
-An empty `devices` array means there is no eligible session in that mode.
+```sh
+xylo-npu doctor --mock --json                                            # devices ["mock:0"] for aries, dx-m1, qcs6490; [] for tensix
+xylo-npu resolve fixture/tiny-Mobilint-ARIES --mock --json               # "backend": "aries", ... "device": "mock:0"
+xylo-npu run fixture/tiny-QC "Hello" --mock --json                       # {"text": "mock qcs6490", "backend": "qcs6490", "finish_reason": "stop", "prompt_tokens": 25, "completion_tokens": 13}
+xylo-npu resolve Xylolabs/hydra-1-flash-Strata-tt-model --catalog --json # {"repo": "Xylolabs/hydra-1-flash-Strata-tt-model", "backend": "tensix"}
+```
+
+Server check:
+
+```sh
+xylo-npu serve --mock --port 8000 --json > "$work/serve.log" 2>&1 & server=$!
+until grep -q '"url"' "$work/serve.log" || ! kill -0 $server; do sleep 0.2; done
+head -1 "$work/serve.log"    # {"url": "http://127.0.0.1:8000/v1", "mode": "mock"}
+curl -s http://127.0.0.1:8000/v1/models | python -c 'import json,sys; print([m["id"] for m in json.load(sys.stdin)["data"]])'
+# ['fixture/tiny-DEEPX', 'fixture/tiny-Mobilint-ARIES']
+kill $server
+```
+
+The same mock from Python prints `mock dx-m1 stop`:
 
 ```python
 from xylo_npu import Runtime
@@ -47,6 +63,42 @@ runtime = Runtime(mode="mock")
 reply = runtime.chat("fixture/tiny-DEEPX", [{"role": "user", "content": "Hello"}])
 print(reply.text, reply.finish_reason)
 ```
+
+With `--json`, success writes one object to stdout. Exit 2 writes `error.code`, `error.message` and `error.hint` to stderr, and an interrupt exits 130. A `memory_budget` error includes the byte counts when the plan exceeds capacity. Omit the prompt to read stdin, and pass `--max-new 1` to stop after prefill. `resolve --catalog` matches the suffix alone; plain `resolve` also needs an eligible device and checks its placement, health and memory plan. `doctor REPO --path DIR` checks a full local export and reports the inventory. An empty `devices` array means there is no eligible session in that mode.
+
+Needs the device. The DX-M1, ARIES and QCS6490 device paths are not offered yet, so only the Tensix route opens hardware, through a reserved [tensix-runner](https://github.com/XylolabsInc/tensix-runner) worker. Set the four budget variables to your preflighted byte counts ([Backends](#backends) lists the mapped options):
+
+```sh
+uv pip install '.[tensix]'
+xylo-npu run org/Qwen3-4B-Tenstorrent-Tensix "Hello" --tensix \
+  "/exports/Qwen3-4B/bfp4 --python /opt/tt/bin/python --stop 151645 \
+   --budget $AVAILABLE $WEIGHTS $KV $WORKSPACE --max-seq 4096 --device-id 1"
+```
+
+Common failures:
+
+- `xylo-npu: no available dx-m1 device for fixture/tiny-DEEPX` → add `--mock`. `--sim` works only for ARIES, with the `aries` native feature and a local pack ([Local exports](#local-exports)).
+- `xylo-npu: specify a --model with an available device or use --mock` → give `serve` either `--mock` or `--model namespace/model-SUFFIX`.
+- `xylo-npu: fetching needs the huggingface_hub package` → `uv pip install '.[exports]'`.
+- `xylo-npu: unrecognized export suffix for foo/bar-XYZ` → use a case-sensitive suffix from `xylo-npu doctor --mock --json`.
+- `failed to unpack package` ... `File exists (os error 17)` → two Cargo builds unpacked into one `CARGO_HOME` at the same time; rerun `uv pip install .`.
+- `error: No interpreter found for Python 3.14` → `uv python install 3.14`, or allow uv to download Python.
+
+Outputs:
+
+- `$work/target`: the Cargo build tree (`CARGO_TARGET_DIR`), about 80 MB for the default build. Crate downloads go to `$CARGO_HOME` (default `~/.cargo`).
+- `$work/venv`: the `xylo-npu` script and the `xylo_npu._core` extension module.
+- `xylo-npu fetch` writes to the Hugging Face cache (`HF_HOME`, default `~/.cache/huggingface`) or `--local-dir`. Other commands only read it.
+- Results go to stdout and errors to stderr. `serve` writes its access log to stderr; nothing else writes logs.
+
+### Slow start (for humans)
+
+xyloNPU picks an NPU backend from the Hugging Face repo suffix and runs generation through one Rust scheduler. You can drive it from the `xylo-npu` CLI, the Python `Runtime` class or a loopback chat completions server. `--mock` runs scripted fixtures, and `--sim` runs a vendor host simulator.
+
+1. `uv venv` creates a Python 3.14 environment in a scratch directory, and `CARGO_TARGET_DIR` keeps the Rust build there too.
+2. `uv pip install .` builds the Rust core and its Python bindings with maturin, using the crate versions in `Cargo.lock`.
+3. `xylo-npu run fixture/tiny-DEEPX "Hello" --mock` exercises the CLI, the plugin registry and the scheduler without hardware.
+4. Continue with [Serve chat completions](#serve-chat-completions), [Local exports](#local-exports) and [Backends](#backends).
 
 ## Serve chat completions
 
@@ -108,14 +160,8 @@ suffixes. The DX-M1 and ARIES device paths stay off until every model operation 
 the accelerator.
 
 The Tensix adapter needs a separate, reserved worker and the selected weights
-directory. A manager bundle alone supplies metadata. Install `.[tensix]` and set
-the four shell variables below to your preflighted byte counts.
-
-```sh
-xylo-npu run org/Qwen3-4B-Tenstorrent-Tensix "Hello" --tensix \
-  "/exports/Qwen3-4B/bfp4 --python /opt/tt/bin/python --stop 151645 \
-   --budget $AVAILABLE $WEIGHTS $KV $WORKSPACE --max-seq 4096 --device-id 1"
-```
+directory. A manager bundle alone supplies metadata. The device command is in the
+[quickstart](#quickstart-for-agents).
 
 It maps `--max-seq`, `--device-id`, `--trace`, `--trace-mb`, `--kernels`, `--passes` and
 `--think` onto the worker's `load` and `render` requests. It refuses sampling options,
