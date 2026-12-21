@@ -64,8 +64,6 @@ reply = runtime.chat("fixture/tiny-DEEPX", [{"role": "user", "content": "Hello"}
 print(reply.text, reply.finish_reason)
 ```
 
-With `--json`, success writes one object to stdout. Exit 2 writes `error.code`, `error.message` and `error.hint` to stderr, and an interrupt exits 130. A `memory_budget` error includes the byte counts when the plan exceeds capacity. Omit the prompt to read stdin, and pass `--max-new 1` to stop after prefill. `resolve --catalog` matches the suffix alone; plain `resolve` also needs an eligible device and checks its placement, health and memory plan. `doctor REPO --path DIR` checks a full local export and reports the inventory. An empty `devices` array means there is no eligible session in that mode.
-
 Needs the device. The DX-M1, ARIES and QCS6490 device paths are not offered yet, so only the Tensix route opens hardware, through a reserved [tensix-runner](https://github.com/XylolabsInc/tensix-runner) worker. Set the four budget variables to your preflighted byte counts ([Backends](#backends) lists the mapped options):
 
 ```sh
@@ -145,6 +143,10 @@ cache. Keep the checksum manifest from the same revision as the selected files.
 
 `--mock` uses scripted IDs or a runtime mock. `--sim` selects a host simulator.
 Omit both to request a provisioned device. A placement mismatch fails before loading.
+
+## CLI output and exit codes
+
+With `--json`, success writes one object to stdout. Exit 2 writes `error.code`, `error.message` and `error.hint` to stderr, and an interrupt exits 130. A `memory_budget` error includes the byte counts when the plan exceeds capacity. Omit the prompt to read stdin, and pass `--max-new 1` to stop after prefill. `resolve --catalog` matches the suffix alone; plain `resolve` also needs an eligible device and checks its placement, health and memory plan. `doctor REPO --path DIR` checks a full local export and reports the inventory. An empty `devices` array means there is no eligible session in that mode.
 
 ## Backends
 
