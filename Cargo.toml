@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
+
+[workspace]
+members = ["core", "bindings", "backends/aries", "backends/dxm1"]
+# Vendor runtimes build only where a backend is requested.
+default-members = ["core"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# Pinned public runtimes. Update the revision and Cargo.lock together.
+[workspace.dependencies]
+xylo-npu-core = { path = "core" }
+aries-ext = { git = "https://github.com/XylolabsInc/aries-open-runtime", rev = "db5602ce43033ac456e602a7a50232bc352af9c9" }
+aries-mxq = { git = "https://github.com/XylolabsInc/aries-open-runtime", rev = "db5602ce43033ac456e602a7a50232bc352af9c9" }
+dx-llm = { git = "https://github.com/XylolabsInc/dx-open-runtime", rev = "7137b2e960ecb5f20dcb06b109e688df14413568" }
+dx-pack = { git = "https://github.com/XylolabsInc/dx-open-runtime", rev = "7137b2e960ecb5f20dcb06b109e688df14413568" }
+dx-rt = { git = "https://github.com/XylolabsInc/dx-open-runtime", rev = "7137b2e960ecb5f20dcb06b109e688df14413568" }

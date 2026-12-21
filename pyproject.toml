@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
+
+[build-system]
+requires = ["maturin>=1.16,<2"]
+build-backend = "maturin"
+
+[project]
+name = "xylo-npu"
+version = "0.1.0"
+description = "Schedule token generation across installed NPU plugins"
+requires-python = ">=3.14"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+
+[project.optional-dependencies]
+tensix = ["tokenizers>=1.0"]
+# Local DX-M1, ARIES and QCS6490 exports: tokenizer, chat template and Hub cache lookup.
+exports = ["tokenizers>=1.0", "jinja2>=3.1.6", "huggingface_hub>=2.8"]
+
+[project.scripts]
+xylo-npu = "xylo_npu.cli:main"
+
+[project.entry-points."xylo_npu.backends.v1"]
+dx-m1 = "xylo_npu.plugins.dxm1:plugin"
+aries = "xylo_npu.plugins.aries:plugin"
+tensix = "xylo_npu.plugins.tensix:plugin"
+qcs6490 = "xylo_npu.plugins.qcs6490:plugin"
+
+[tool.maturin]
+manifest-path = "bindings/Cargo.toml"
+module-name = "xylo_npu._core"
+python-source = "python"
+locked = true
+
+[tool.ruff]
+target-version = "py314"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

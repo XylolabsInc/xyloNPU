@@ -1,0 +1,8 @@
+/target/
+.venv/
+__pycache__/
+*.so
+*.pyd
+*.whl
+*.egg-info/
+.ruff_cache/

@@ -1,0 +1,23 @@
+# Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tinygrad-xylo-npu"
+version = "0.1.0"
+description = "W8 inference backends for tinygrad on Mobilint ARIES and DEEPX DX-M1"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = ["tinygrad==0.14.0", "numpy>=2", "onnx>=1.20"]
+
+[project.optional-dependencies]
+test = ["pytest>=9"]
+
+[project.scripts]
+xylo-run = "tinygrad_xylo_npu.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["tinygrad_xylo_npu", "tinygrad.runtime"]
+namespaces = true

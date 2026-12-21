@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
+
+[package]
+name = "xylo-npu-dxm1"
+description = "DEEPX DX-M1 export planning and mock sessions on dx-open-runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+dx-llm.workspace = true
+dx-pack.workspace = true
+dx-rt.workspace = true
+xylo-npu-core.workspace = true
