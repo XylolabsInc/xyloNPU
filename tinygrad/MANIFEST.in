@@ -1,3 +1,0 @@
-# Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
-include native/chain.rs native/build.sh
-recursive-include tests *.py

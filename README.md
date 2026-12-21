@@ -3,7 +3,7 @@
 
 # xyloNPU
 
-Run NPU inference through one Rust scheduler and Python CLI, loopback HTTP server, or `tinygrad` 0.14.0 device backend across Tenstorrent Tensix, Mobilint ARIES, DEEPX DX-M1, and Qualcomm QCS6490 DragonWing.
+Run NPU inference through one Rust scheduler and Python CLI or loopback HTTP server across Tenstorrent Tensix, Mobilint ARIES, DEEPX DX-M1, and Qualcomm QCS6490 DragonWing.
 
 ## Install and run
 
@@ -132,21 +132,14 @@ checks limits, and writes the reply.
 
 ## tinygrad 0.14.0 backends
 
-[tinygrad/](tinygrad/README.md) ships `DEVICE=ARIES` and `DEVICE=DXM1` backends for stock `tinygrad 0.14.0` using the public [aries-open-suite](https://github.com/XylolabsInc/aries-open-suite) and [dx-open-suite](https://github.com/XylolabsInc/dx-open-suite) toolchains with zero upstream patches.
-
-```sh
-cd tinygrad
-uv pip install '.[test]'
-DEVICE=ARIES xylo-run model.py
-DEVICE=DXM1 xylo-run model.py
-```
+Standalone `DEVICE=ARIES` and `DEVICE=DXM1` backends for `tinygrad 0.14.0` live in [XylolabsInc/tinygrad-xyloNPU](https://github.com/XylolabsInc/tinygrad-xyloNPU).
 
 ## Hardware checks
 
 | Target | Checks | Result |
 | --- | --- | --- |
-| Mobilint ARIES (MLA100) | `xylo-npu` 8 pure device-only GEMM subgraphs (`M=64` & `M=1`, `host_work_us=0.0`); `tinygrad` `DEVICE=ARIES` 17 pure NPU graphs (`MatMul`, `Linear`, `Conv2d`, `MLP`, `Transformer`, `TinyJit`) | `8/8` and `17/17` bit-exact (`0` mismatches, `cos=1.000000`) vs `CpuSim` |
-| DEEPX DX-M1 | `xylo-npu` pure device-only DXNN v9 graph (`4` frames, `0` host NN ops); `tinygrad` `DEVICE=DXM1` 16 pure NPU graphs across all 6 families | `10,240/10,240` and `16/16` bit-exact (`cos=1.000000`) vs `dxcc-sim` |
+| Mobilint ARIES (MLA100) | 8 pure device-only GEMM subgraphs (`M=64` & `M=1`, `host_work_us=0.0`) | `8/8` bit-exact (`0` mismatches, `cos=1.000000`) vs `CpuSim` |
+| DEEPX DX-M1 | Pure device-only DXNN v9 graph (`4` frames, `0` host NN ops) | `10,240/10,240` bit-exact (`cos=1.000000`) vs `dxcc-sim` |
 | Qualcomm QCS6490 DragonWing | Live QNN HTP v68 smoke (`Qwen3-0.6B`, `219 MB` RSS) and layout/budget check on 132 export manifests | `45/45` LLM manifests matched, `87/87` non-LLM rejected |
 | Tenstorrent Blackhole | `48/48` pytest suite on published exports and `tensix-runner` protocol-1 wire handshake | Offline suite and handshake passed; live 1-chip smoke pending free chip lock |
 
