@@ -64,7 +64,7 @@ xylo-npu doctor Xylolabs/Qwen3.5-0.8B-Mobilint-ARIES
 
 ARIES repos can hold several packs. `fetch` takes the first one in `MANIFEST`, which is the one the model card recommends, and `run` uses it. For another, name it with `fetch --file` and pass its path with `--path`.
 
-Two backends differ:
+Exceptions:
 
 - For QC, `fetch` gets only the metadata the mock needs. Add `--include '*'` before a full `doctor` check.
 - For Tensix, `fetch` needs `--include` with the files you want, and the cache is not searched. Pass `--path` to `doctor` and `--tensix` to `run`.
