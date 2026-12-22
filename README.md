@@ -176,11 +176,11 @@ The first three rows ran through xyloNPU. QCS6490 ran with its own runner.
 | Target | What ran | Result |
 | --- | --- | --- |
 | Tenstorrent Blackhole | One chat with `xylo-npu run` on one chip (Qwen3-0.6B BFP4, 2026-12-22) | Same reply as the FP32 model. BFP8, several chips, `-tt-model` bundles and `serve` have not run on a card |
-| Mobilint MLA100 | Qwen3-1.7B, `qwen3_1p7b_w6a16o16_global8.mxqpack` (2026-12-22) | Four prompts with `run`, 2 to 64 generated tokens: token IDs and text equal `aries-rt pack-llm`. Three of them with `serve`: same text |
-| DEEPX DX-M1 | Qwen3-0.6B (2026-12-22) | The same four prompts with `run`: token IDs and text equal `dx_open_llm`. Three of them with `serve`: same text |
+| Mobilint MLA100, firmware 1.2.8 | Qwen3-1.7B, `qwen3_1p7b_w6a16o16_global8.mxqpack` (2026-12-23) | Five prompts with `run`, one of them 1,233 tokens long, with 2 to 64 generated tokens: token IDs and text equal `aries-rt pack-llm`. Four of them with `serve`: same text |
+| DEEPX DX-M1, firmware 2.7.6 | Qwen3-0.6B (2026-12-23) | Four prompts of 13 to 31 tokens with `run`, 2 to 64 generated tokens: token IDs and text equal `dx_open_llm`. Three of them with `serve`: same text |
 | QCS6490 DragonWing | Qwen3-0.6B with the standalone QNN runner | Both test prompts answered correctly |
 
-On both cards the server kept the model loaded between requests, also after a client left in the middle of a reply. Not run on these two cards yet: other models, prompts over 31 tokens, replies over 64 tokens, and DX-M1 exports that swap their prefill and decode graphs. Sampling is not offered; decoding is greedy.
+On both cards the server kept the model loaded between requests, also after a client left in the middle of a reply. Not run on these two cards yet: other models, replies over 64 tokens, prompts over 31 tokens on the DX-M1, and DX-M1 exports that swap their prefill and decode graphs. Sampling is not offered; decoding is greedy.
 
 xyloNPU also parsed 132 `-QC` export manifests without a device. It accepted all 45 LLM exports and rejected the 87 others.
 
