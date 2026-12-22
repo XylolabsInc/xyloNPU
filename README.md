@@ -189,7 +189,7 @@ Standalone `DEVICE=ARIES` and `DEVICE=DXM1` backends for `tinygrad 0.14.0` live 
 | Mobilint ARIES (MLA100) | 8 pure device-only GEMM subgraphs (`M=64` & `M=1`, `host_work_us=0.0`) | `8/8` bit-exact (`0` mismatches, `cos=1.000000`) vs `CpuSim` |
 | DEEPX DX-M1 | Pure device-only DXNN v9 graph (`4` frames, `0` host NN ops) | `10,240/10,240` bit-exact (`cos=1.000000`) vs `dxcc-sim` |
 | Qualcomm QCS6490 DragonWing | Live QNN HTP v68 smoke (`Qwen3-0.6B`, `219 MB` RSS) and layout/budget check on 132 export manifests | `45/45` LLM manifests matched, `87/87` non-LLM rejected |
-| Tenstorrent Blackhole | `48/48` pytest suite on published exports and `tensix-runner` protocol-1 wire handshake | Offline suite and handshake passed; live 1-chip smoke pending free chip lock |
+| Tenstorrent Blackhole | One chat with `xylo-npu run` on one chip (Qwen3-0.6B BFP4, 2026-12-22), after the offline test suite | The reply was the same as the FP32 model's. BFP8, several chips, `-tt-model` bundles and `serve` have not run on a card |
 
 ## Tests
 
