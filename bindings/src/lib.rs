@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
+use std::cell::RefCell;
+
 use pyo3::{
     exceptions::{PyRuntimeError, PyValueError},
     prelude::*,
@@ -44,44 +46,65 @@ fn stream(
     }
 }
 
-fn from_python(error: PyErr) -> Error {
-    Error::Backend(error.to_string())
+/// A Python session. The core sees an exception's message; `raised` keeps the exception itself,
+/// so Ctrl-C and `sys.exit` pass through whichever call they interrupt.
+struct Adapter<'py> {
+    session: Bound<'py, PyAny>,
+    raised: RefCell<Option<PyErr>>,
 }
 
-struct Adapter<'py>(Bound<'py, PyAny>);
+impl<'py> Adapter<'py> {
+    fn new(session: Bound<'py, PyAny>) -> Self {
+        Self {
+            session,
+            raised: RefCell::new(None),
+        }
+    }
+
+    fn check<T>(&self, result: PyResult<T>) -> Result<T> {
+        result.map_err(|error| {
+            let message = error.to_string();
+            self.raised.replace(Some(error));
+            Error::Backend(message)
+        })
+    }
+
+    fn to_python(&self, error: Error) -> PyErr {
+        self.raised.take().unwrap_or_else(|| to_python(error))
+    }
+
+    fn call0<T>(&self, name: &str) -> Result<T>
+    where
+        T: for<'a> FromPyObject<'a, 'py, Error: Into<PyErr>>,
+    {
+        self.check(
+            self.session
+                .call_method0(name)
+                .and_then(|v| v.extract().map_err(Into::into)),
+        )
+    }
+}
 
 impl Backend for Adapter<'_> {
     fn device(&self) -> Result<Device> {
-        let (backend, id) = self
-            .0
-            .call_method0("device")
-            .and_then(|v| v.extract())
-            .map_err(from_python)?;
+        let (backend, id) = self.call0("device")?;
         Ok(Device { backend, id })
     }
 
     fn health(&self) -> Result<bool> {
-        self.0
-            .call_method0("health")
-            .and_then(|v| v.extract())
-            .map_err(from_python)
+        self.call0("health")
     }
 
     fn placement(&self) -> Result<Placement> {
-        let placement: String = self
-            .0
-            .call_method0("placement")
-            .and_then(|v| v.extract())
-            .map_err(from_python)?;
-        Placement::parse(&placement)
+        Placement::parse(&self.call0::<String>("placement")?)
     }
 
     fn memory_budget(&self, repo: &str) -> Result<Budget> {
-        let (available, packed_weights, kv_cache, workspace) = self
-            .0
-            .call_method1("memory_budget", (repo,))
-            .and_then(|v| v.extract())
-            .map_err(from_python)?;
+        let (available, packed_weights, kv_cache, workspace) = self.check(
+            self.session
+                .call_method1("memory_budget", (repo,))
+                .and_then(|v| v.extract()),
+        )?;
         Ok(Budget {
             available,
             packed_weights,
@@ -91,28 +114,24 @@ impl Backend for Adapter<'_> {
     }
 
     fn load_artifact(&mut self, repo: &str) -> Result<()> {
-        self.0
-            .call_method1("load_artifact", (repo,))
-            .map_err(from_python)?;
+        self.check(self.session.call_method1("load_artifact", (repo,)))?;
         Ok(())
     }
 
     fn prefill(&mut self, tokens: &[Token], stops: &[Token], max_new: u32) -> Result<Token> {
-        self.0
-            .call_method1("prefill", (tokens, stops, max_new))
-            .and_then(|v| v.extract())
-            .map_err(from_python)
+        self.check(
+            self.session
+                .call_method1("prefill", (tokens, stops, max_new))
+                .and_then(|v| v.extract()),
+        )
     }
 
     fn decode_step(&mut self) -> Result<Token> {
-        self.0
-            .call_method0("decode_step")
-            .and_then(|v| v.extract())
-            .map_err(from_python)
+        self.call0("decode_step")
     }
 
     fn finish(&mut self) -> Result<()> {
-        self.0.call_method0("finish").map_err(from_python)?;
+        self.check(self.session.call_method0("finish"))?;
         Ok(())
     }
 }
@@ -134,7 +153,9 @@ impl Route {
 
     fn preflight(&self, backend: Bound<'_, PyAny>, mode: &str) -> PyResult<(u64, u64, u64, u64)> {
         let mode = Mode::parse(mode).map_err(to_python)?;
-        let b = core::preflight(&Adapter(backend), &self.0, mode).map_err(to_python)?;
+        let session = Adapter::new(backend);
+        let b =
+            core::preflight(&session, &self.0, mode).map_err(|error| session.to_python(error))?;
         Ok((b.available, b.packed_weights, b.kv_cache, b.workspace))
     }
 
@@ -149,31 +170,37 @@ impl Route {
         emit: &Bound<'_, PyAny>,
     ) -> PyResult<(&'static str, usize, Vec<Token>)> {
         let mode = Mode::parse(mode).map_err(to_python)?;
-        let mut session = Adapter(backend);
-        let prompt = core::admit(&mut session, &self.0, mode, max_new, |_| {
-            let (tokens, stops, context) = prepare
-                .call0()
-                .and_then(|v| v.extract())
-                .map_err(from_python)?;
+        let mut session = Adapter::new(backend);
+        let prompt = core::admit(&mut session, &self.0, mode, max_new, |session| {
+            let (tokens, stops, context) =
+                session.check(prepare.call0().and_then(|v| v.extract()))?;
             Ok(Prompt {
                 tokens,
                 stops,
                 context,
             })
         })
-        .map_err(to_python)?;
+        .map_err(|error| session.to_python(error))?;
         // A session with its own token loop takes the callback; the others are stepped.
-        let ids = if session.0.hasattr("generate")? {
+        let ids = if session.session.hasattr("generate")? {
             session
-                .0
+                .session
                 .call_method1("generate", (&prompt.tokens, &prompt.stops, max_new, emit))?
                 .extract()?
         } else {
-            session
-                .generate(&prompt, max_new, &mut |id| {
-                    emit.call1((id,)).map(|_| ()).map_err(from_python)
+            let mut raised = None;
+            let ids = session.generate(&prompt, max_new, &mut |id| {
+                emit.call1((id,)).map(|_| ()).map_err(|error| {
+                    let message = error.to_string();
+                    raised = Some(error);
+                    Error::Backend(message)
                 })
-                .map_err(to_python)?
+            });
+            match (ids, raised) {
+                (Ok(ids), _) => ids,
+                (Err(_), Some(error)) => return Err(error),
+                (Err(error), None) => return Err(session.to_python(error)),
+            }
         };
         let done = core::complete(&prompt, max_new, &ids).map_err(to_python)?;
         let reason = match done.reason {

@@ -165,6 +165,8 @@ class CpuSimTests(unittest.TestCase):
             check=True,
         )
         self.assertTrue(cli.stdout.strip())
+        if Path("/dev/aries0").exists():
+            self.skipTest("this host has a card")
         cli = subprocess.run(
             ["xylo-npu", "resolve", REPO, "--path", str(self.root)],
             text=True,

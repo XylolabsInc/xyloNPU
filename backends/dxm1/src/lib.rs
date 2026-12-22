@@ -15,7 +15,7 @@
 #![forbid(unsafe_code)]
 
 use dx_llm::dense::{Decoder, Dimensions, graph_paths, has_prefill};
-use dx_llm::driver::{Generate, generate_with};
+use dx_llm::driver::{GenerateOptions, generate_with};
 use dx_llm::sample::Mt19937_64;
 use dx_llm::{DeviceOptions, Engine, Numerics, Residency, Submission, Timing};
 use dx_rt::{SessionMemory, SessionPlan};
@@ -259,7 +259,7 @@ impl Backend for DxM1Export {
             }
         };
         let tokens: Vec<i64> = prompt.tokens.iter().map(|&t| i64::from(t)).collect();
-        let options = Generate {
+        let options = GenerateOptions {
             max_new: max_new as usize,
             temperature: 0.0,
             stop_at_eos: true,
@@ -408,7 +408,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("xylo-npu-dxm1-{}", std::process::id()));
         let d = dims(&dir);
         let run = |engine: &mut Scripted, prompt: &[i64], max_new: usize| {
-            let options = Generate {
+            let options = GenerateOptions {
                 max_new,
                 temperature: 0.0,
                 stop_at_eos: true,

@@ -160,6 +160,9 @@ class AriesPack:
     def decode_text(self, token: int) -> str:
         return self.stream.step(token)
 
+    def flush_text(self) -> str:
+        return self.stream.flush()
+
     def close(self) -> None:
         self.native.close()
 
@@ -188,5 +191,6 @@ def plugin() -> Plugin:
         inspect_export=inspect_export,
         default_files=default_files,
         npu_work="attention, MLP and LM-head projections",
-        host_work="embeddings, norms, RoPE, attention, activations, token selection",
+        host_work="embeddings, norms, RoPE, attention, activations, "
+        "quantizing inputs and outputs, token selection",
     )

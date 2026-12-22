@@ -133,20 +133,24 @@ def _explain(info: dict) -> None:
 def _execute(args) -> None:
     if args.command == "fetch":
         plugin = Runtime().plugin(args.repo)
-        files = Files(tuple(args.include)) if args.include else plugin.files
-        if files is None:
-            raise ValueError(f"{plugin.name} names no files, pass --include")
+        manifest = ("MANIFEST", "MANIFEST.json")
         revision = args.revision
-        if args.file or (plugin.default_files and not args.include):
-            manifest = ("MANIFEST", "MANIFEST.json")
+        if args.include:
+            files = Files(tuple(args.include))
+        elif args.file:
+            files = Files((*manifest, *args.file))
+        elif plugin.default_files:
             path = exports.fetch(
                 args.repo, Files(manifest), revision=revision, local_dir=args.local_dir
             )
             # Take the files from the commit whose manifest was read.
             if args.local_dir is None:
                 revision = path.name
-            names = args.file or plugin.default_files(path)
-            files = Files((*manifest, *names))
+            files = Files((*manifest, *plugin.default_files(path)))
+        elif plugin.files is None:
+            raise ValueError(f"{plugin.name} names no files, pass --include")
+        else:
+            files = plugin.files
         path = exports.fetch(
             args.repo, files, revision=revision, local_dir=args.local_dir
         )
@@ -166,8 +170,6 @@ def _execute(args) -> None:
                 else f"Listening on {url}",
                 flush=True,
             )
-            # A plain `kill` also releases the card before the process ends.
-            signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
             try:
                 httpd.serve_forever()
             finally:
@@ -251,7 +253,14 @@ def diagnostic(error: Exception) -> dict:
     return {"code": code, "message": message, "hint": hint}
 
 
+def _exit_on(*signals) -> None:
+    """End through the normal clean-up, so a stopped process closes its card first."""
+    for number in signals:
+        signal.signal(number, lambda n, _: sys.exit(128 + n))
+
+
 def main() -> None:
+    _exit_on(signal.SIGTERM, signal.SIGHUP)
     try:
         _execute(_parser().parse_args())
     except (

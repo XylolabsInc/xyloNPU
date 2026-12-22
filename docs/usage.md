@@ -48,7 +48,7 @@ The stream ends with `data: [DONE]`. Leave out `"stream":true` to get one JSON r
 
 The server listens on loopback and handles one text chat at a time with greedy decoding. It accepts `max_completion_tokens` or `max_tokens`, and rejects fields it doesn't know. `--model` names a model to serve and can be repeated; `--path REPO=PATH` points one at local files. The server resolves every model before it starts. A downloaded ARIES pack takes a single user message, with no system prompt or earlier turns.
 
-With an MLA100 or DX-M1 export, the first request loads the model, and it stays on the card for later requests. A request for another `--model` replaces it. If a run fails, the server drops the model and loads it again for the next request. Stop the server with Ctrl-C or `kill` to free the card. `serve` has no `--tensix` option, so it cannot open a Tenstorrent chip.
+With an MLA100 or DX-M1 export, the first request loads the model, and it stays on the card for later requests. A request for another `--model` replaces it. If a run fails, the server drops the model and loads it again for the next request. The server notices a client that disconnects only while it streams; other replies run to their token limit. Stop the server with Ctrl-C or `kill` to free the card. `serve` has no `--tensix` option, so it cannot open a Tenstorrent chip.
 
 ## Downloaded exports
 

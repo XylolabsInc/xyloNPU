@@ -102,7 +102,8 @@ def server(
             except (ValueError, RecursionError) as error:
                 if not self.started:
                     self._error(400, str(error))
-            except OSError, RuntimeError, OverflowError, TypeError:
+            except (OSError, RuntimeError, OverflowError, TypeError) as error:
+                self.log_error("%s: %s", type(error).__name__, error)
                 # An incomplete stream has no [DONE]. Never send a second HTTP header.
                 if not self.started:
                     self._error(503, "backend unavailable")

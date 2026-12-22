@@ -43,6 +43,14 @@ impl Mode {
         }
     }
 
+    /// Run `f` as `aries-rt` does: its CpuSim follows the card's output order.
+    fn run<T>(&self, f: impl FnOnce() -> T) -> T {
+        match self {
+            Self::CpuSim => aries_ext::with_cpu_sim_device_order(f),
+            _ => f(),
+        }
+    }
+
     fn id(&self) -> String {
         match self {
             Self::CpuSim => "cpu-sim:0".into(),
@@ -232,7 +240,10 @@ impl Backend for AriesPack {
             max_seq_len: self.context,
             ..PackLlmOptions::default()
         };
-        let mut runner = PackLlmRunner::load(&self.path, options).map_err(backend)?;
+        let mut runner = self
+            .mode
+            .run(|| PackLlmRunner::load(&self.path, options))
+            .map_err(backend)?;
         let fits = runner.ddr_allocated_bytes() <= BANKS as u64 * BANK_BYTES;
         if !fits || runner.tokenizer().is_none() || runner.eos_token_ids().is_empty() {
             let _ = runner.shutdown();
@@ -269,19 +280,21 @@ impl Backend for AriesPack {
             ));
         }
         let mut failure = None;
-        let report = runner
-            .generate_ids_with(&prompt.tokens, max_new as usize, true, &mut |id| {
-                if prompt.stops.contains(&id) {
-                    return ControlFlow::Continue(());
+        let mut on_token = |id| {
+            if prompt.stops.contains(&id) {
+                return ControlFlow::Continue(());
+            }
+            match emit(id) {
+                Ok(()) => ControlFlow::Continue(()),
+                Err(error) => {
+                    failure = Some(error);
+                    ControlFlow::Break(())
                 }
-                match emit(id) {
-                    Ok(()) => ControlFlow::Continue(()),
-                    Err(error) => {
-                        failure = Some(error);
-                        ControlFlow::Break(())
-                    }
-                }
-            })
+            }
+        };
+        let report = self
+            .mode
+            .run(|| runner.generate_ids_with(&prompt.tokens, max_new as usize, true, &mut on_token))
             .map_err(backend)?;
         if let Some(error) = failure {
             return Err(error);

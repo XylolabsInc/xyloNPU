@@ -14,7 +14,9 @@ Suffix `-DEEPX`. With the `dxm1` [feature](#native-features), a downloaded expor
 | Runs on | Work |
 | --- | --- |
 | NPU | Attention, MLP and LM-head projections |
-| Host | Embeddings, norms, RoPE, attention over the KV cache, activations, token selection |
+| Host | Embeddings, norms, RoPE, attention over the KV cache, activations, projection scaling, token selection |
+
+Some exports also keep a few columns of the MLP output projection on the host (`outlier_k.txt`). If the prefill and decode graphs of a model do not fit on the card together, the runtime swaps them for each request.
 
 The export needs a numeric `pack/dims.txt`; LFM3 layouts and exports with `graphs/resident/` are refused. Context is 2,048 tokens. Prompts use the export's chat template, with reasoning turned off where the template has that switch.
 
@@ -27,9 +29,9 @@ Suffix `-Mobilint-ARIES`. With the `aries` [feature](#native-features), a downlo
 | Runs on | Work |
 | --- | --- |
 | NPU | Attention, MLP and LM-head projections |
-| Host | Embeddings, norms, RoPE, attention over the KV cache, activations, token selection |
+| Host | Embeddings, norms, RoPE, attention over the KV cache, activations, quantizing inputs and outputs, token selection |
 
-`--sim` runs the same pack on the runtime's CPU simulator, which is much slower. `--mock` drives the loader on a mock device, and the text it prints is filler. Context is 2,048 tokens.
+`--sim` runs the same pack on the runtime's CPU simulator. `--mock` drives the loader on a mock device, and the text it prints is filler. Context is 2,048 tokens.
 
 ## Tenstorrent Tensix
 

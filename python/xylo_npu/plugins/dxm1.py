@@ -21,8 +21,10 @@ FILES = Files(
         "pack/*.json",
         "pack/*.txt",
         "pack/chat_template.jinja",
+        "pack/*.bf16",
         "pack/*.f16",
         "pack/*.f32",
+        "graphs/*.txt",
         "graphs/*.dxnn",
         "prefill*/*.dxnn",
         "pack/graphs/*.dxnn",
@@ -33,7 +35,7 @@ FILES = Files(
 CONTEXT = 2048
 NODE = Path("/dev/dxrt0")
 REPLY = "mock dx-m1"
-METADATA = (".txt", ".json", ".jinja", ".f16", ".f32")
+METADATA = (".txt", ".json", ".jinja", ".bf16", ".f16", ".f32")
 
 
 def _check_graph(path: Path) -> None:
@@ -89,11 +91,16 @@ def inspect_export(repo: str, local: Path, full: bool) -> dict:
         )
     metadata = []
     if llm:
-        metadata = [p for p in table if p.startswith("pack/") and p.endswith(METADATA)]
+        metadata = [
+            p
+            for p in table
+            if (p.startswith("pack/") and p.endswith(METADATA))
+            or (p.startswith("graphs/") and p.endswith(".txt"))
+        ]
         # Include local overrides, so the native driver cannot select an unlisted file.
         metadata.extend(
             p.relative_to(root).as_posix()
-            for p in (root / "pack").glob("*")
+            for p in (*(root / "pack").glob("*"), *(root / "graphs").glob("*.txt"))
             if p.suffix in METADATA
         )
         if any(
@@ -204,6 +211,9 @@ class DxM1Export:
     def decode_text(self, token: int) -> str:
         return self.text.step(token)
 
+    def flush_text(self) -> str:
+        return self.text.flush()
+
     def close(self) -> None:
         self.native.close()
 
@@ -234,5 +244,6 @@ def plugin() -> Plugin:
         files=FILES,
         inspect_export=inspect_export,
         npu_work="attention, MLP and LM-head projections",
-        host_work="embeddings, norms, RoPE, attention, activations, token selection",
+        host_work="embeddings, norms, RoPE, attention, activations, "
+        "projection scaling, token selection",
     )

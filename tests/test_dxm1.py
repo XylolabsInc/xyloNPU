@@ -71,7 +71,8 @@ class PublishedExportTests(unittest.TestCase):
             check=True,
         )
         self.assertEqual(cli.stdout, "mock dx-m1\n")
-        for mode in ("--sim", None):
+        card = Path("/dev/dxrt0").exists()
+        for mode in ("--sim",) if card else ("--sim", None):
             cli = subprocess.run(
                 ["xylo-npu", "resolve", REPO, "--path", str(self.root)]
                 + ([mode] if mode else []),

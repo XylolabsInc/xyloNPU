@@ -34,6 +34,8 @@ class Stream:
         return Budget(10, 5, 0, 1)
 
     def load_artifact(self, repo):
+        if isinstance(self.script[0], BaseException):
+            raise self.script[0]
         if not self.loaded:
             self.log.append(f"load {self.repo}")
         self.loaded = True
@@ -135,7 +137,7 @@ class StreamTests(unittest.TestCase):
         for script, message in (
             ([1, None], "device timeout"),
             ([1], "1 IDs for a limit"),
-            ([], "0 IDs for a limit"),
+            ([1, 2], "2 IDs for a limit"),
         ):
             runtime = self.runtime(script, keep_loaded=True)
             with self.assertRaisesRegex(RuntimeError, message):
@@ -154,3 +156,29 @@ class StreamTests(unittest.TestCase):
         with self.assertRaises(KeyboardInterrupt):
             runtime.chat(REPO, MESSAGES, stream=interrupt)
         self.assertEqual(self.log[-1], f"close {REPO}")
+
+    def test_an_exit_during_the_load_is_not_an_error(self):
+        for error in (KeyboardInterrupt(), SystemExit(143), FileNotFoundError("gone")):
+            runtime = self.runtime([error], keep_loaded=True)
+            with self.assertRaises(type(error)) as caught:
+                runtime.chat(REPO, MESSAGES)
+            self.assertIs(caught.exception, error)
+            self.assertEqual(self.log, [f"close {REPO}"])
+
+    def test_text_held_back_at_the_end_is_sent(self):
+        class Cut(Stream):
+            def decode_text(self, token):
+                return ""
+
+            def flush_text(self):
+                return "\ufffd"
+
+        log = []
+        plugin = Plugin(
+            "dx-m1",
+            lambda repo, mode, local: ["card:0"],
+            lambda repo, device, local: Cut(log, repo, [1, 9], "hybrid"),
+        )
+        chunks = []
+        reply = Runtime(plugins=[plugin]).chat(REPO, MESSAGES, stream=chunks.append)
+        self.assertEqual((reply.text, chunks), ("\ufffd", ["\ufffd"]))

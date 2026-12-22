@@ -38,6 +38,8 @@ class Session(Protocol):
     def prefill(self, tokens: list[int], stops: list[int], max_new: int) -> int: ...
     def decode_step(self) -> int: ...
     def decode_text(self, token: int) -> str: ...
+
+    # Optional: `flush_text(self) -> str` returns text held back at the end of a reply.
     def finish(self) -> None: ...
     def close(self) -> None: ...
 
@@ -114,5 +116,11 @@ class TextStream:
         text = self.decode(self.ids)
         if text.endswith("�"):
             return ""
+        new, self.sent = text[self.sent :], len(text)
+        return new
+
+    def flush(self) -> str:
+        """What is still held back when the IDs end inside a character."""
+        text = self.decode(self.ids) if self.ids else ""
         new, self.sent = text[self.sent :], len(text)
         return new

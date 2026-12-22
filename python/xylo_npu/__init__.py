@@ -50,8 +50,8 @@ class Runtime:
     file; other repos are looked up in the Hub cache, never downloaded.
 
     With `keep_loaded`, a model that can be reused stays on its device after a chat, until
-    another model is used, a run fails or `close` is called. Close it from the thread that
-    ran the chat."""
+    another model is used, a run fails or `close` is called. Make every call from one
+    thread: the native sessions belong to the thread that opened them."""
 
     def __init__(
         self,
@@ -184,13 +184,13 @@ class Runtime:
         with self._lock:
             route, session = self._open(repo)
             keep = False
-            # Rust turns an exception into its message, so keep the original to raise it.
+            # Errors from the request side: preparing the prompt or delivering the text.
             raised = []
 
             def original(call, *args):
                 try:
                     return call(*args)
-                except BaseException as error:
+                except Exception as error:
                     raised.append(error)
                     raise
 
@@ -213,11 +213,15 @@ class Runtime:
                 )
                 keep = True
                 placement = session.placement()
+                flush = getattr(session, "flush_text", None)
+                tail = flush() if flush else ""
+                if tail:
+                    parts.append(tail)
+                    if stream is not None:
+                        stream(tail)
             except Exception as error:
                 # A refused request or a reader that left does not disturb the loaded model.
-                keep = bool(raised) or isinstance(error, ValueError)
-                if raised and error is not raised[0]:
-                    raise raised[0] from None
+                keep = keep or bool(raised) or isinstance(error, ValueError)
                 raise
             finally:
                 if keep and self._keep and getattr(session, "reusable", False):

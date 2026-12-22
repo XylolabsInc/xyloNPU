@@ -87,3 +87,6 @@ class ExportText:
 
     def step(self, token: int) -> str:
         return self.stream.step(token)
+
+    def flush(self) -> str:
+        return self.stream.flush()
