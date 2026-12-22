@@ -184,12 +184,16 @@ Standalone `DEVICE=ARIES` and `DEVICE=DXM1` backends for `tinygrad 0.14.0` live 
 
 ## Hardware checks
 
-| Target | Checks | Result |
+Only the Tensix row went through xyloNPU itself. The other rows ran the same exports or compiled graphs with each vendor runtime's own tool.
+
+| Target | What ran | Result |
 | --- | --- | --- |
-| Mobilint ARIES (MLA100) | 8 pure device-only GEMM subgraphs (`M=64` & `M=1`, `host_work_us=0.0`) | `8/8` bit-exact (`0` mismatches, `cos=1.000000`) vs `CpuSim` |
-| DEEPX DX-M1 | Pure device-only DXNN v9 graph (`4` frames, `0` host NN ops) | `10,240/10,240` bit-exact (`cos=1.000000`) vs `dxcc-sim` |
-| Qualcomm QCS6490 DragonWing | Live QNN HTP v68 smoke (`Qwen3-0.6B`, `219 MB` RSS) and layout/budget check on 132 export manifests | `45/45` LLM manifests matched, `87/87` non-LLM rejected |
 | Tenstorrent Blackhole | One chat with `xylo-npu run` on one chip (Qwen3-0.6B BFP4, 2026-12-22), after the offline test suite | The reply was the same as the FP32 model's. BFP8, several chips, `-tt-model` bundles and `serve` have not run on a card |
+| Mobilint ARIES (MLA100) | 8 projection graphs of a Llama-3.2-1B pack with `aries-rt pack-probe` | All 8 match the host simulator bit for bit |
+| DEEPX DX-M1 | 4 frames of one compiled graph with `dx_open_rt` | All 10,240 output values match `dxcc-sim` bit for bit |
+| Qualcomm QCS6490 DragonWing | Qwen3-0.6B with the standalone QNN runner | Both test prompts answered correctly |
+
+`doctor` also read 132 `-QC` export manifests: it accepted all 45 LLM exports and rejected the 87 others.
 
 ## Tests
 
