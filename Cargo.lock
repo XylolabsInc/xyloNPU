@@ -4,8 +4,8 @@ version = 4
 
 [[package]]
 name = "aries-ext"
-version = "0.1.5"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.1.5#ce230fdc708a660461824b053659838ade7731b2"
+version = "0.2.1"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.2.1#0b9adfcb4c39ce025c493e6f10aec6fbd67f3fab"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
@@ -24,8 +24,8 @@ dependencies = [
 
 [[package]]
 name = "aries-ioctl"
-version = "0.1.5"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.1.5#ce230fdc708a660461824b053659838ade7731b2"
+version = "0.2.1"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.2.1#0b9adfcb4c39ce025c493e6f10aec6fbd67f3fab"
 dependencies = [
  "libc",
  "serde",
@@ -34,8 +34,8 @@ dependencies = [
 
 [[package]]
 name = "aries-mxq"
-version = "0.1.5"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.1.5#ce230fdc708a660461824b053659838ade7731b2"
+version = "0.2.1"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.2.1#0b9adfcb4c39ce025c493e6f10aec6fbd67f3fab"
 dependencies = [
  "memmap2",
  "serde",
@@ -46,8 +46,8 @@ dependencies = [
 
 [[package]]
 name = "aries-prof"
-version = "0.1.5"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.1.5#ce230fdc708a660461824b053659838ade7731b2"
+version = "0.2.1"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.2.1#0b9adfcb4c39ce025c493e6f10aec6fbd67f3fab"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
@@ -58,8 +58,8 @@ dependencies = [
 
 [[package]]
 name = "aries-rt"
-version = "0.1.5"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.1.5#ce230fdc708a660461824b053659838ade7731b2"
+version = "0.2.1"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.2.1#0b9adfcb4c39ce025c493e6f10aec6fbd67f3fab"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
@@ -651,7 +651,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "xylo-npu-aries"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "aries-ext",
  "aries-mxq",
@@ -662,11 +662,11 @@ dependencies = [
 
 [[package]]
 name = "xylo-npu-core"
-version = "0.1.1"
+version = "0.2.0"
 
 [[package]]
 name = "xylo-npu-dxm1"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "dx-llm",
  "dx-pack",
@@ -676,7 +676,7 @@ dependencies = [
 
 [[package]]
 name = "xylo-npu-python"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "pyo3",
  "xylo-npu-aries",

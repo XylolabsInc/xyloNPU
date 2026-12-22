@@ -71,6 +71,8 @@ pub struct PackInfo {
     /// Tensors the pack runner keeps in host memory, such as the embedding table.
     pub host_bytes: u64,
     pub subgraphs: usize,
+    /// Set when the runtime doesn't know the model's own chat template.
+    pub chat_note: Option<String>,
 }
 
 pub struct AriesPack {
@@ -108,6 +110,9 @@ impl AriesPack {
             return Err(Error::Invalid("context must be positive".into()));
         }
         let archive = MxqPackArchive::open(path).map_err(backend)?;
+        // Every request is a chat, so refuse a pack without a chat template before loading it.
+        let chat_note = PackLlmRunner::validate_chat_template(path)
+            .map_err(|error| Error::Unavailable(error.to_string()))?;
         let manifest = archive.manifest();
         let family = archive
             .xylo_ext()
@@ -122,6 +127,7 @@ impl AriesPack {
             npu_bytes: 0,
             host_bytes: 0,
             subgraphs: 0,
+            chat_note,
         };
         for entry in &manifest.entries {
             match entry.kind {
@@ -250,6 +256,9 @@ impl Backend for AriesPack {
             return Err(Error::Unavailable(
                 "pack exceeds card DDR or lacks a tokenizer or EOS set".into(),
             ));
+        }
+        if let Some(note) = &self.info.chat_note {
+            eprintln!("note: {note}");
         }
         self.runner = Some(runner);
         Ok(())

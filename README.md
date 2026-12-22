@@ -38,7 +38,7 @@ Whole models run on Mobilint MLA100, DEEPX DX-M1 and Tenstorrent cards, one card
 Mock mode prints a scripted reply, so you can try it with no device and no model download. You need uv, Rust 1.85 or newer and a C compiler:
 
 ```sh
-git clone --branch v0.1.1 --depth 1 https://github.com/XylolabsInc/xyloNPU.git && cd xyloNPU
+git clone --branch v0.2.0 --depth 1 https://github.com/XylolabsInc/xyloNPU.git && cd xyloNPU
 uv venv --python 3.14 && . .venv/bin/activate
 uv pip install .
 xylo-npu run fixture/tiny-DEEPX "Hello" --mock     # mock dx-m1
@@ -92,10 +92,10 @@ df -Pk "${TMPDIR:-/tmp}" | awk 'NR==2 {print ($4 >= 1048576) ? "disk-ok" : "need
 tensix-runner info       # needs the device: Tensix route only, prints the device info
 ```
 
-Install from the `v0.1.1` tag, with the build and the environment in a scratch directory. `Cargo.lock` pins the Rust crates, and the default install has no Python dependencies.
+Install from the `v0.2.0` tag, with the build and the environment in a scratch directory. `Cargo.lock` pins the Rust crates, and the default install has no Python dependencies.
 
 ```sh
-git clone --branch v0.1.1 --depth 1 https://github.com/XylolabsInc/xyloNPU.git && cd xyloNPU
+git clone --branch v0.2.0 --depth 1 https://github.com/XylolabsInc/xyloNPU.git && cd xyloNPU
 work=$(mktemp -d "${TMPDIR:-/tmp}/xylo-npu.XXXXXX") && export CARGO_TARGET_DIR="$work/target"
 uv venv --python 3.14 "$work/venv" && . "$work/venv/bin/activate"
 uv pip install .

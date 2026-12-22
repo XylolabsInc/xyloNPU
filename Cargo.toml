@@ -8,7 +8,7 @@ default-members = ["core"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
@@ -16,9 +16,9 @@ publish = false
 # Pinned public runtimes. Update the tag and Cargo.lock together.
 [workspace.dependencies]
 xylo-npu-core = { path = "core" }
-aries-ext = { git = "https://github.com/XylolabsInc/aries-open-runtime", tag = "v0.1.5" }
-aries-rt = { git = "https://github.com/XylolabsInc/aries-open-runtime", tag = "v0.1.5" }
-aries-mxq = { git = "https://github.com/XylolabsInc/aries-open-runtime", tag = "v0.1.5" }
+aries-ext = { git = "https://github.com/XylolabsInc/aries-open-runtime", tag = "v0.2.1" }
+aries-rt = { git = "https://github.com/XylolabsInc/aries-open-runtime", tag = "v0.2.1" }
+aries-mxq = { git = "https://github.com/XylolabsInc/aries-open-runtime", tag = "v0.2.1" }
 dx-llm = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.4.0" }
 dx-pack = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.4.0" }
 dx-rt = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.4.0" }

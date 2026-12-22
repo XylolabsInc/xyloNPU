@@ -33,6 +33,8 @@ Suffix `-Mobilint-ARIES`. With the `aries` [feature](#native-features), a downlo
 
 `--sim` runs the same pack on the runtime's CPU simulator. `--mock` drives the loader on a mock device, and the text it prints is filler. Context is 2,048 tokens.
 
+Prompts use the chat prompt that aries-open-runtime has for the model. Granite 4.2, LFM2.5-2.6B and LFM3-1.7B think before they answer, so give them a larger `--max-new`. Packs of base models without a chat template, such as Gemma 4 base and CellGemma, are refused.
+
 ## Tenstorrent Tensix
 
 Suffix `-Tenstorrent-Tensix`. xyloNPU starts a [tensix-runner](https://github.com/XylolabsInc/tensix-runner) worker and talks to it over [worker protocol 1](https://github.com/XylolabsInc/tensix-runner/blob/main/docs/worker-protocol.md). There is no mock.
@@ -65,7 +67,7 @@ Suffix `-QC`. Mock only. With a downloaded export, it reads the QNN runner's `ma
 
 ## Native features
 
-The `aries` and `dxm1` features are off by default and need Rust 1.100 or newer. They build against aries-open-runtime v0.2.0 and dx-open-runtime v0.4.0. This runs a small model on the ARIES simulator:
+The `aries` and `dxm1` features are off by default and need Rust 1.100 or newer. They build against aries-open-runtime v0.2.1 and dx-open-runtime v0.4.0. This runs a small model on the ARIES simulator:
 
 ```sh
 MATURIN_PEP517_ARGS="--features aries,dxm1" uv pip install --reinstall-package xylo-npu '.[exports]'
