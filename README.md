@@ -41,10 +41,10 @@ df -Pk "${TMPDIR:-/tmp}" | awk 'NR==2 {print ($4 >= 1048576) ? "disk-ok" : "need
 tensix-runner info       # needs the device: Tensix route only, prints the device info
 ```
 
-There is no release tag yet, so install from `main`. `Cargo.lock` pins every Rust crate, maturin builds with `locked = true`, and the package has no Python runtime dependencies.
+Install from the `v0.1.0` tag. `Cargo.lock` pins every Rust crate, maturin builds with `locked = true`, and the package has no Python runtime dependencies.
 
 ```sh
-git clone https://github.com/XylolabsInc/xyloNPU.git && cd xyloNPU
+git clone --branch v0.1.0 --depth 1 https://github.com/XylolabsInc/xyloNPU.git && cd xyloNPU
 work=$(mktemp -d "${TMPDIR:-/tmp}/xylo-npu.XXXXXX") && export CARGO_TARGET_DIR="$work/target"
 uv venv --python 3.14 "$work/venv" && . "$work/venv/bin/activate"
 uv pip install .
@@ -144,8 +144,9 @@ for each served model. The server checks each route before listening.
 
 ## Local exports
 
-Build the optional native adapters with Rust 1.100 or later. This example
-downloads an ARIES pack and runs it on the host simulator.
+Build the optional native adapters with Rust 1.100 or later. They compile
+aries-open-runtime v0.1.2 and dx-open-runtime v0.1.3. This example downloads an
+ARIES pack and runs it on the host simulator.
 
 ```sh
 MATURIN_PEP517_ARGS="--features aries,dxm1" uv pip install --reinstall-package xylo-npu '.[exports]'
