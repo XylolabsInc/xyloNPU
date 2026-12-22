@@ -4,6 +4,7 @@
 import argparse
 import json
 import shlex
+import signal
 import sys
 from dataclasses import asdict
 from pathlib import Path
@@ -51,7 +52,9 @@ def _runtime(args) -> tuple[Runtime, int | None]:
         ):
             raise ValueError(f"--path names an unrequested model {name}")
         paths[name] = Path(path)
-    return Runtime(mode=mode, plugins=plugins, exports=paths), max_new
+    keep = args.command == "serve"
+    runtime = Runtime(mode=mode, plugins=plugins, exports=paths, keep_loaded=keep)
+    return runtime, max_new
 
 
 def _parser() -> Parser:
@@ -101,8 +104,15 @@ def _parser() -> Parser:
     fetch.add_argument("repo")
     fetch.add_argument("--revision")
     fetch.add_argument("--local-dir", type=Path)
-    fetch.add_argument(
+    choice = fetch.add_mutually_exclusive_group()
+    choice.add_argument(
         "--include", action="append", metavar="PATTERN", help="replace file patterns"
+    )
+    choice.add_argument(
+        "--file",
+        action="append",
+        metavar="NAME",
+        help="this file and the manifest, for repos with several variants",
     )
     for command in (run, resolve, serve, doctor, fetch):
         command.add_argument(
@@ -114,14 +124,31 @@ def _parser() -> Parser:
     return parser
 
 
+def _explain(info: dict) -> None:
+    """Say what a hybrid session leaves to the host, on stderr to keep stdout clean."""
+    if info.get("npu"):
+        print(f"NPU:  {info['npu']}\nhost: {info['host']}", file=sys.stderr)
+
+
 def _execute(args) -> None:
     if args.command == "fetch":
         plugin = Runtime().plugin(args.repo)
         files = Files(tuple(args.include)) if args.include else plugin.files
         if files is None:
             raise ValueError(f"{plugin.name} names no files, pass --include")
+        revision = args.revision
+        if args.file or (plugin.default_files and not args.include):
+            manifest = ("MANIFEST", "MANIFEST.json")
+            path = exports.fetch(
+                args.repo, Files(manifest), revision=revision, local_dir=args.local_dir
+            )
+            # Take the files from the commit whose manifest was read.
+            if args.local_dir is None:
+                revision = path.name
+            names = args.file or plugin.default_files(path)
+            files = Files((*manifest, *names))
         path = exports.fetch(
-            args.repo, files, revision=args.revision, local_dir=args.local_dir
+            args.repo, files, revision=revision, local_dir=args.local_dir
         )
         print(json.dumps({"repo": args.repo, "path": str(path)}) if args.json else path)
         return
@@ -139,7 +166,12 @@ def _execute(args) -> None:
                 else f"Listening on {url}",
                 flush=True,
             )
-            httpd.serve_forever()
+            # A plain `kill` also releases the card before the process ends.
+            signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+            try:
+                httpd.serve_forever()
+            finally:
+                runtime.close()
     elif args.command == "resolve":
         if args.catalog:
             if args.path or args.tensix:
@@ -156,6 +188,7 @@ def _execute(args) -> None:
             print(json.dumps(info))
         else:
             print(info["backend"], info["device"], info["path"] or "-", sep="\t")
+            _explain(info)
     else:
         prompt = args.prompt if args.prompt is not None else sys.stdin.read()
         reply = runtime.chat(
@@ -165,6 +198,9 @@ def _execute(args) -> None:
             stream=None if args.json else lambda text: print(text, end="", flush=True),
         )
         print(json.dumps(asdict(reply)) if args.json else "")
+        if not args.json and reply.placement == "hybrid":
+            plugin = runtime.plugin(args.repo)
+            _explain({"npu": plugin.npu_work, "host": plugin.host_work})
 
 
 def diagnostic(error: Exception) -> dict:
@@ -199,7 +235,7 @@ def diagnostic(error: Exception) -> dict:
         if "tensix" in message:
             hint = "Supply --tensix with a reserved worker, or use resolve --catalog to check the ID."
         elif "aries" in message or "dx-m1" in message:
-            hint = "Use --mock for fixtures. Local packs need the matching native feature. Only ARIES supports --sim here."
+            hint = "A card needs its driver, a build with the aries or dxm1 feature, and the export (xylo-npu fetch REPO). Use --mock for a fixture. Only ARIES supports --sim here."
     elif isinstance(error, OSError):
         code, hint = "io_error", "Check file permissions and the loopback port."
     elif isinstance(error, RuntimeError):

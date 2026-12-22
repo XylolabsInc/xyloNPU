@@ -117,7 +117,7 @@ class RuntimeTests(unittest.TestCase):
     def test_sink_failure_closes_session_before_next_request(self):
         session = DxM1()
         runtime = self.injected(session)
-        with self.assertRaisesRegex(RuntimeError, "disconnect"):
+        with self.assertRaisesRegex(OSError, "disconnect"):
             runtime.chat(
                 MOCK_MODELS[0], MESSAGES, stream=Mock(side_effect=OSError("disconnect"))
             )

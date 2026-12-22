@@ -5,7 +5,7 @@
 //! to the `.mxqpack` file; the test is skipped otherwise.
 
 use xylo_npu_aries::{AriesPack, Mode};
-use xylo_npu_core::{Backend, Catalog, Device, Finish, Placement, Prompt, generate};
+use xylo_npu_core::{Backend, Catalog, Device, Error, Finish, Mode as Request, Prompt, generate};
 
 #[test]
 fn published_pack_generates_on_cpu_sim() {
@@ -22,29 +22,39 @@ fn published_pack_generates_on_cpu_sim() {
     };
     let route = Catalog::default().resolve(repo, &[device]).unwrap();
     let mut ids = Vec::new();
-    let done = generate(
-        &mut pack,
-        &route,
-        Placement::Simulator,
-        8,
-        |p| {
-            Ok(Prompt {
-                tokens: p.encode_chat("What is 2+2?")?,
-                stops: p.eos()?,
-                context: p.context(),
-            })
-        },
-        |id| {
-            ids.push(id);
-            Ok(())
-        },
-    )
+    let prepare = |p: &AriesPack| {
+        Ok(Prompt {
+            tokens: p.encode_chat("What is 2+2?")?,
+            stops: p.eos()?,
+            context: p.context(),
+        })
+    };
+    let done = generate(&mut pack, &route, Request::Simulator, 8, prepare, |id| {
+        ids.push(id);
+        Ok(())
+    })
     .unwrap();
     assert!(done.prompt_tokens > 0);
     assert!(!ids.is_empty());
     assert!(done.reason == Finish::Length || done.generated_tokens as usize == ids.len() + 1);
-    let text = pack.decode(&ids).unwrap();
+    let text = pack.text().unwrap().decode(&ids).unwrap();
     eprintln!("{} ids: {ids:?} text: {text:?}", ids.len());
     assert!(!text.trim().is_empty());
+
+    // A failed sink ends the run after one ID; the loaded pack then repeats the first run.
+    let mut calls = 0;
+    let stopped = generate(&mut pack, &route, Request::Simulator, 8, prepare, |_| {
+        calls += 1;
+        Err(Error::Backend("client left".into()))
+    });
+    assert_eq!(stopped, Err(Error::Backend("client left".into())));
+    assert_eq!(calls, 1);
+    let mut again = Vec::new();
+    generate(&mut pack, &route, Request::Simulator, 8, prepare, |id| {
+        again.push(id);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(again, ids);
     pack.close().unwrap();
 }

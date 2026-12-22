@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
-"""Loopback-only, single-request HTTP stub for text chat."""
+"""Loopback-only, single-request HTTP server for text chat."""
 
 import json
 import time

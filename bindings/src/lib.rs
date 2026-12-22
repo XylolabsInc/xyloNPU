@@ -6,7 +6,7 @@ use pyo3::{
     prelude::*,
 };
 use xylo_npu_core::{
-    self as core, Backend, Budget, Device, Error, Placement, Prompt, Result, Token,
+    self as core, Backend, Budget, Device, Error, Mode, Placement, Prompt, Result, Token,
 };
 
 pyo3::create_exception!(_core, BudgetError, PyRuntimeError);
@@ -22,12 +22,25 @@ fn to_python(error: Error) -> PyErr {
     }
 }
 
+/// Run a native session's own token loop with a Python callback.
 #[cfg(any(feature = "aries", feature = "dxm1"))]
-fn placement_name(placement: Placement) -> &'static str {
-    match placement {
-        Placement::Mock => "mock",
-        Placement::Simulator => "sim",
-        Placement::OnDevice => "on_device",
+fn stream(
+    backend: &mut impl Backend,
+    prompt: &Prompt,
+    max_new: u32,
+    emit: &Bound<'_, PyAny>,
+) -> PyResult<Vec<Token>> {
+    let mut raised = None;
+    let result = backend.generate(prompt, max_new, &mut |id| {
+        emit.call1((id,)).map(|_| ()).map_err(|error| {
+            let message = error.to_string();
+            raised = Some(error);
+            Error::Backend(message)
+        })
+    });
+    match raised {
+        Some(error) => Err(error),
+        None => result.map_err(to_python),
     }
 }
 
@@ -120,12 +133,13 @@ impl Route {
     }
 
     fn preflight(&self, backend: Bound<'_, PyAny>, mode: &str) -> PyResult<(u64, u64, u64, u64)> {
-        let required = Placement::for_mode(mode).map_err(to_python)?;
-        let b = core::preflight(&Adapter(backend), &self.0, required).map_err(to_python)?;
+        let mode = Mode::parse(mode).map_err(to_python)?;
+        let b = core::preflight(&Adapter(backend), &self.0, mode).map_err(to_python)?;
         Ok((b.available, b.packed_weights, b.kv_cache, b.workspace))
     }
 
-    /// `mode` is `mock`, `sim` or `device`; the session must declare the matching placement.
+    /// `mode` is `mock`, `sim` or `device`; the session must declare a placement it accepts.
+    /// Returns the finish reason, the prompt length and every selected ID.
     fn generate(
         &self,
         backend: Bound<'_, PyAny>,
@@ -133,36 +147,40 @@ impl Route {
         max_new: u32,
         prepare: &Bound<'_, PyAny>,
         emit: &Bound<'_, PyAny>,
-    ) -> PyResult<(&'static str, usize, u32)> {
-        let placement = Placement::for_mode(mode).map_err(to_python)?;
-        let completion = core::generate(
-            &mut Adapter(backend),
-            &self.0,
-            placement,
-            max_new,
-            |_| {
-                let (tokens, stops, context) = prepare
-                    .call0()
-                    .and_then(|v| v.extract())
-                    .map_err(from_python)?;
-                Ok(Prompt {
-                    tokens,
-                    stops,
-                    context,
-                })
-            },
-            |id| emit.call1((id,)).map(|_| ()).map_err(from_python),
-        )
+    ) -> PyResult<(&'static str, usize, Vec<Token>)> {
+        let mode = Mode::parse(mode).map_err(to_python)?;
+        let mut session = Adapter(backend);
+        let prompt = core::admit(&mut session, &self.0, mode, max_new, |_| {
+            let (tokens, stops, context) = prepare
+                .call0()
+                .and_then(|v| v.extract())
+                .map_err(from_python)?;
+            Ok(Prompt {
+                tokens,
+                stops,
+                context,
+            })
+        })
         .map_err(to_python)?;
-        let reason = match completion.reason {
+        // A session with its own token loop takes the callback; the others are stepped.
+        let ids = if session.0.hasattr("generate")? {
+            session
+                .0
+                .call_method1("generate", (&prompt.tokens, &prompt.stops, max_new, emit))?
+                .extract()?
+        } else {
+            session
+                .generate(&prompt, max_new, &mut |id| {
+                    emit.call1((id,)).map(|_| ()).map_err(from_python)
+                })
+                .map_err(to_python)?
+        };
+        let done = core::complete(&prompt, max_new, &ids).map_err(to_python)?;
+        let reason = match done.reason {
             core::Finish::Stop => "stop",
             core::Finish::Length => "length",
         };
-        Ok((
-            reason,
-            completion.prompt_tokens,
-            completion.generated_tokens,
-        ))
+        Ok((reason, done.prompt_tokens, ids))
     }
 }
 

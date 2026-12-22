@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
-use crate::{placement_name, to_python};
+use crate::{stream, to_python};
 use pyo3::{prelude::*, types::PyDict};
 use std::path::PathBuf;
-use xylo_npu_aries::{AriesPack as Pack, Mode};
-use xylo_npu_core::{Backend, Token};
+use xylo_npu_aries::{AriesPack as Pack, Mode, Text};
+use xylo_npu_core::{Backend, Prompt, Token};
 
-/// An ARIES `.mxqpack` on the runtime's CpuSim or mock device. Methods follow the Python
+#[pyclass(frozen)]
+pub struct AriesText(Text);
+
+#[pymethods]
+impl AriesText {
+    fn decode(&self, ids: Vec<Token>) -> PyResult<String> {
+        self.0.decode(&ids).map_err(to_python)
+    }
+}
+
+/// An ARIES `.mxqpack` on a card, the runtime's CpuSim or its mock device. Methods follow the Python
 /// session protocol, except that the host adapter supplies `prepare` and `decode_text`.
 #[pyclass(unsendable)]
 pub struct AriesPack(Pack);
@@ -15,8 +25,8 @@ pub struct AriesPack(Pack);
 #[pymethods]
 impl AriesPack {
     #[new]
-    fn new(path: PathBuf, mode: &str, context: usize) -> PyResult<Self> {
-        let mode = Mode::parse(mode).map_err(to_python)?;
+    fn new(path: PathBuf, device: &str, context: usize) -> PyResult<Self> {
+        let mode = Mode::parse(device).map_err(to_python)?;
         Pack::open(&path, mode, context)
             .map(Self)
             .map_err(to_python)
@@ -44,7 +54,7 @@ impl AriesPack {
     }
 
     fn placement(&self) -> PyResult<&'static str> {
-        self.0.placement().map(placement_name).map_err(to_python)
+        self.0.placement().map(|p| p.name()).map_err(to_python)
     }
 
     fn memory_budget(&self, repo: &str) -> PyResult<(u64, u64, u64, u64)> {
@@ -68,20 +78,27 @@ impl AriesPack {
         self.0.context()
     }
 
-    fn decode(&self, ids: Vec<Token>) -> PyResult<String> {
-        self.0.decode(&ids).map_err(to_python)
+    /// The tokenizer as its own object: `emit` decodes while `generate` borrows the session.
+    fn text(&self) -> PyResult<AriesText> {
+        self.0.text().map(AriesText).map_err(to_python)
     }
 
-    fn prefill(&mut self, tokens: Vec<Token>, stops: Vec<Token>, max_new: u32) -> PyResult<Token> {
-        self.0.prefill(&tokens, &stops, max_new).map_err(to_python)
-    }
-
-    fn decode_step(&mut self) -> PyResult<Token> {
-        self.0.decode_step().map_err(to_python)
-    }
-
-    fn finish(&mut self) -> PyResult<()> {
-        self.0.finish().map_err(to_python)
+    /// Generate greedily and call `emit(id)` for each ID that becomes text, as it is selected.
+    /// Returns every selected ID, a final stop ID included. An exception from `emit` ends the
+    /// generation, leaves the model loaded and propagates unchanged.
+    fn generate(
+        &mut self,
+        tokens: Vec<Token>,
+        stops: Vec<Token>,
+        max_new: u32,
+        emit: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<Token>> {
+        let prompt = Prompt {
+            tokens,
+            stops,
+            context: self.0.context(),
+        };
+        stream(&mut self.0, &prompt, max_new, emit)
     }
 
     fn close(&mut self) -> PyResult<()> {

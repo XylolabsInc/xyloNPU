@@ -25,6 +25,8 @@ class ChatTemplate:
         except ImportError as error:
             raise RuntimeError("chat templates need the jinja2 package") from error
 
+        self.error = TemplateError
+
         def fail(message):
             raise TemplateError(message)
 
@@ -56,9 +58,14 @@ class ChatTemplate:
         raise ValueError(f"{directory} has no chat template")
 
     def render(self, messages: Messages) -> str:
-        return self.template.render(
-            messages=messages,
-            add_generation_prompt=True,
-            bos_token=self.bos,
-            eos_token=self.eos,
-        )
+        """Render with reasoning off, for templates that have the switch."""
+        try:
+            return self.template.render(
+                messages=messages,
+                add_generation_prompt=True,
+                enable_thinking=False,
+                bos_token=self.bos,
+                eos_token=self.eos,
+            )
+        except self.error as error:
+            raise ValueError(f"chat template: {error}") from error

@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
-"""DX-M1 adapter. A local export runs through dx-open-runtime's planner and prompt driver
-with scripted IDs; without one, `--mock` uses a fixture of `dx_open.Llm`. The runtime has
-no host simulator, and no device path is offered."""
+"""DX-M1 adapter. A local export runs on a card through dx-open-runtime's dense decoder, or
+with `--mock` through its planner and token loop with scripted IDs. Without an export,
+`--mock` uses a fixture of `dx_open.Llm`. The runtime has no host simulator."""
 
 import struct
 import zlib
+from collections.abc import Callable
 from pathlib import Path
 
 from .. import _core, exports
@@ -20,14 +21,19 @@ FILES = Files(
         "pack/*.json",
         "pack/*.txt",
         "pack/chat_template.jinja",
+        "pack/*.f16",
+        "pack/*.f32",
         "graphs/*.dxnn",
+        "prefill*/*.dxnn",
         "pack/graphs/*.dxnn",
         "*.dxnn",
     ),
-    ("audio/*", "vision/*", "prefill*/*"),
+    ("audio/*", "vision/*"),
 )
-CONTEXT = 4096
+CONTEXT = 2048
+NODE = Path("/dev/dxrt0")
 REPLY = "mock dx-m1"
+METADATA = (".txt", ".json", ".jinja", ".f16", ".f32")
 
 
 def _check_graph(path: Path) -> None:
@@ -46,7 +52,7 @@ def _check_graph(path: Path) -> None:
 
 
 def inspect_export(repo: str, local: Path, full: bool) -> dict:
-    """Check one selected graph or the decode set, excluding separate prefill sets."""
+    """Check one selected graph, or the files a card run reads."""
     root = local
     if local.is_file():
         if local.suffix != ".dxnn":
@@ -64,7 +70,17 @@ def inspect_export(repo: str, local: Path, full: bool) -> dict:
     if local.is_file():
         paths = [local.relative_to(root).as_posix()]
     elif llm:
-        paths = [p for p in table if p.startswith("graphs/") and p.endswith(".dxnn")]
+        # A separate prefill set is optional; check the one that was downloaded.
+        paths = [
+            p
+            for p in table
+            if p.endswith(".dxnn")
+            and (
+                p.startswith("graphs/")
+                or p.startswith("prefill")
+                and (root / p.split("/")[0]).is_dir()
+            )
+        ]
     else:
         paths = [p for p in table if p.endswith(".dxnn")]
     if not paths:
@@ -73,22 +89,19 @@ def inspect_export(repo: str, local: Path, full: bool) -> dict:
         )
     metadata = []
     if llm:
-        metadata = [
-            p
-            for p in table
-            if p.startswith("pack/") and p.endswith((".txt", ".json", ".jinja"))
-        ]
+        metadata = [p for p in table if p.startswith("pack/") and p.endswith(METADATA)]
         # Include local overrides, so the native driver cannot select an unlisted file.
         metadata.extend(
             p.relative_to(root).as_posix()
             for p in (root / "pack").glob("*")
-            if p.suffix in (".txt", ".json", ".jinja")
+            if p.suffix in METADATA
         )
         if any(
             p.relative_to(root).as_posix() not in table
-            for p in root.glob("graphs/*.dxnn")
+            for folder in ("graphs", "prefill*")
+            for p in root.glob(f"{folder}/*.dxnn")
         ):
-            raise ValueError("unlisted DXNN graph in graphs/")
+            raise ValueError("unlisted DXNN graph in graphs/ or prefill*/")
     exports.verify(root, [*metadata, *paths], table)
     for name in paths:
         _check_graph(root / name)
@@ -141,12 +154,14 @@ class DxM1(MockSession):
 class DxM1Export:
     """A published export's dims, graph list and dx-rt memory plan, driven by dx-llm."""
 
-    def __init__(self, root: Path, context: int = CONTEXT):
+    reusable = True
+
+    def __init__(self, root: Path, device: str = "mock:0", context: int = CONTEXT):
         native = getattr(_core, "DxM1Export", None)
         if native is None:
             raise RuntimeError("this build has no dx-m1 backend")
         self.root = root
-        self.native = native(str(root), context)
+        self.native = native(str(root), device, context)
         self.text = None
 
     def info(self) -> dict:
@@ -165,7 +180,8 @@ class DxM1Export:
         return Budget(*self.native.memory_budget(repo))
 
     def load_artifact(self, repo: str) -> None:
-        self.text = ExportText(self.root / "pack")
+        if self.text is None:
+            self.text = ExportText(self.root / "pack")
         self.native.load_artifact(repo)
 
     def prepare(self, messages: Messages) -> Prompt:
@@ -173,19 +189,20 @@ class DxM1Export:
             self.text.prompt(messages), self.native.eos(), self.native.context()
         )
 
-    def prefill(self, tokens: list[int], stops: list[int], max_new: int) -> int:
-        self.native.set_script(self.text.encode(REPLY) + self.native.eos()[:1])
+    def generate(
+        self,
+        tokens: list[int],
+        stops: list[int],
+        max_new: int,
+        emit: Callable[[int], None],
+    ) -> list[int]:
+        if self.placement() == "mock":
+            self.native.set_script(self.text.encode(REPLY) + self.native.eos()[:1])
         self.text.begin()
-        return self.native.prefill(tokens, stops, max_new)
-
-    def decode_step(self) -> int:
-        return self.native.decode_step()
+        return self.native.generate(tokens, stops, max_new, emit)
 
     def decode_text(self, token: int) -> str:
         return self.text.step(token)
-
-    def finish(self) -> None:
-        self.native.finish()
 
     def close(self) -> None:
         self.native.close()
@@ -193,7 +210,7 @@ class DxM1Export:
 
 def plugin() -> Plugin:
     def inventory(repo: str, mode: str, local: Path | None):
-        if mode != "mock":
+        if mode == "sim" or (mode == "device" and local is None):
             return ()
         if local is not None:
             dims = local / "pack/dims.txt"
@@ -203,11 +220,19 @@ def plugin() -> Plugin:
             with exports.artifact(local, "pack/dims.txt").open("rb") as f:
                 if not f.read(1).isdigit():
                     return ()
+        if mode == "device":
+            return (str(NODE),) if NODE.is_char_device() else ()
         return ("mock:0",)
 
     def session(repo: str, device: str, local: Path | None):
-        return DxM1() if local is None else DxM1Export(local)
+        return DxM1() if local is None else DxM1Export(local, device)
 
     return Plugin(
-        "dx-m1", inventory, session, files=FILES, inspect_export=inspect_export
+        "dx-m1",
+        inventory,
+        session,
+        files=FILES,
+        inspect_export=inspect_export,
+        npu_work="attention, MLP and LM-head projections",
+        host_work="embeddings, norms, RoPE, attention, activations, token selection",
     )

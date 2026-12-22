@@ -17,8 +17,8 @@ pub enum Error {
 pub type Result<T> = std::result::Result<T, Error>;
 pub type Token = u32;
 
-/// Where a session computes. A request names the placement it accepts, and a session
-/// that declares any other placement fails before loading.
+/// Where a session computes. A session whose placement the request's [`Mode`] does not accept
+/// fails before loading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Placement {
     /// Scripted IDs. Model files, if any, are parsed but no model math runs.
@@ -27,26 +27,57 @@ pub enum Placement {
     Simulator,
     /// Every model operation on the accelerator.
     OnDevice,
+    /// The model's matrix products on the accelerator, the rest of each step on the host.
+    Hybrid,
 }
 
 impl Placement {
-    /// Parse a session's declaration. Anything else, such as `hybrid`, is unavailable.
+    /// Parse a session's declaration. Anything else is unavailable.
     pub fn parse(name: &str) -> Result<Self> {
         match name {
             "mock" => Ok(Self::Mock),
             "sim" => Ok(Self::Simulator),
             "on_device" => Ok(Self::OnDevice),
-            _ => Err(Error::Unavailable("requires device-only inference".into())),
+            "hybrid" => Ok(Self::Hybrid),
+            _ => Err(Error::Unavailable(format!("unknown placement {name:?}"))),
         }
     }
 
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Mock => "mock",
+            Self::Simulator => "sim",
+            Self::OnDevice => "on_device",
+            Self::Hybrid => "hybrid",
+        }
+    }
+}
+
+/// What a request asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Mock,
+    Simulator,
+    Device,
+}
+
+impl Mode {
     /// Parse a request mode: `mock`, `sim` or `device`.
-    pub fn for_mode(mode: &str) -> Result<Self> {
-        match mode {
+    pub fn parse(name: &str) -> Result<Self> {
+        match name {
             "mock" => Ok(Self::Mock),
             "sim" => Ok(Self::Simulator),
-            "device" => Ok(Self::OnDevice),
+            "device" => Ok(Self::Device),
             _ => Err(Error::Invalid("mode must be mock, sim or device".into())),
+        }
+    }
+
+    /// A device request accepts only sessions that run the model on an accelerator.
+    pub fn accepts(self, placement: Placement) -> bool {
+        match self {
+            Self::Mock => placement == Placement::Mock,
+            Self::Simulator => placement == Placement::Simulator,
+            Self::Device => matches!(placement, Placement::OnDevice | Placement::Hybrid),
         }
     }
 }
@@ -69,17 +100,45 @@ impl Budget {
 }
 
 /// One exclusive session. The implementation owns all inference state, including KV and
-/// token selection. A caller drops the session on any error, including a failed sink.
+/// token selection. A runtime with its own token loop implements `generate`; others implement
+/// the three step methods.
 pub trait Backend {
     fn device(&self) -> Result<Device>;
     fn health(&self) -> Result<bool>;
     fn placement(&self) -> Result<Placement>;
     fn memory_budget(&self, repo: &str) -> Result<Budget>;
     fn load_artifact(&mut self, repo: &str) -> Result<()>;
-    fn prefill(&mut self, prompt: &[Token], stops: &[Token], max_new: u32) -> Result<Token>;
-    fn decode_step(&mut self) -> Result<Token>;
-    fn finish(&mut self) -> Result<()>;
+
+    fn prefill(&mut self, _prompt: &[Token], _stops: &[Token], _max_new: u32) -> Result<Token> {
+        Err(Error::Invalid("this session has no step interface".into()))
+    }
+    fn decode_step(&mut self) -> Result<Token> {
+        Err(Error::Invalid("this session has no step interface".into()))
+    }
+    fn finish(&mut self) -> Result<()> {
+        Err(Error::Invalid("this session has no step interface".into()))
+    }
+
+    /// Generate greedily and return every selected ID, a final stop ID included. `emit` gets
+    /// each other ID as soon as it is selected; its error ends the generation.
+    fn generate(&mut self, prompt: &Prompt, max_new: u32, emit: Sink<'_>) -> Result<Vec<Token>> {
+        let mut token = self.prefill(&prompt.tokens, &prompt.stops, max_new)?;
+        let mut ids = vec![token];
+        while !prompt.stops.contains(&token) {
+            emit(token)?;
+            if ids.len() == max_new as usize {
+                break;
+            }
+            token = self.decode_step()?;
+            ids.push(token);
+        }
+        self.finish()?;
+        Ok(ids)
+    }
 }
+
+/// Receives the IDs that become text.
+pub type Sink<'a> = &'a mut dyn FnMut(Token) -> Result<()>;
 
 pub struct Prompt {
     pub tokens: Vec<Token>,
@@ -101,20 +160,18 @@ pub struct Completion {
 }
 
 /// Check a metadata-only session without loading weights or starting a worker.
-pub fn preflight<B: Backend + ?Sized>(
-    backend: &B,
-    route: &Route,
-    required: Placement,
-) -> Result<Budget> {
+pub fn preflight<B: Backend + ?Sized>(backend: &B, route: &Route, mode: Mode) -> Result<Budget> {
     if backend.device()? != route.device {
         return Err(Error::Unavailable(
             "session device differs from inventory".into(),
         ));
     }
-    if backend.placement()? != required {
-        return Err(Error::Unavailable(
-            "session placement differs from request mode".into(),
-        ));
+    let placement = backend.placement()?;
+    if !mode.accepts(placement) {
+        return Err(Error::Unavailable(format!(
+            "session placement {} differs from the request mode",
+            placement.name()
+        )));
     }
     if !backend.health()? {
         return Err(Error::Unavailable("backend health check failed".into()));
@@ -126,20 +183,18 @@ pub fn preflight<B: Backend + ?Sized>(
     Ok(budget)
 }
 
-/// The template and tokenizer can depend on the loaded export. Prefill emits token one.
-/// A stop ID consumes a generation slot but is never sent to the text decoder.
-pub fn generate<B: Backend + ?Sized>(
+/// Preflight, load and prepare. The template and tokenizer can depend on the loaded export.
+pub fn admit<B: Backend + ?Sized>(
     backend: &mut B,
     route: &Route,
-    required: Placement,
+    mode: Mode,
     max_new: u32,
     prepare: impl FnOnce(&B) -> Result<Prompt>,
-    mut emit: impl FnMut(Token) -> Result<()>,
-) -> Result<Completion> {
+) -> Result<Prompt> {
     if max_new == 0 {
         return Err(Error::Invalid("max_new must be positive".into()));
     }
-    preflight(backend, route, required)?;
+    preflight(backend, route, mode)?;
     backend.load_artifact(&route.repo)?;
     let prompt = prepare(backend)?;
     let n = prompt.tokens.len();
@@ -148,25 +203,41 @@ pub fn generate<B: Backend + ?Sized>(
             "empty prompt or request exceeds context".into(),
         ));
     }
-    let mut token = backend.prefill(&prompt.tokens, &prompt.stops, max_new)?;
-    let mut generated = 1;
-    let reason = loop {
-        if prompt.stops.contains(&token) {
-            break Finish::Stop;
+    Ok(prompt)
+}
+
+/// Check the IDs a session selected. A stop ID can only be the last one, and without one the
+/// session must have used the whole limit. It counts as generated but never becomes text.
+pub fn complete(prompt: &Prompt, max_new: u32, ids: &[Token]) -> Result<Completion> {
+    let stop = ids.iter().position(|id| prompt.stops.contains(id));
+    let reason = match stop {
+        Some(at) if at + 1 == ids.len() && ids.len() <= max_new as usize => Finish::Stop,
+        None if ids.len() == max_new as usize => Finish::Length,
+        _ => {
+            return Err(Error::Backend(format!(
+                "session returned {} IDs for a limit of {max_new} (first stop ID: {stop:?})",
+                ids.len()
+            )));
         }
-        emit(token)?;
-        if generated == max_new {
-            break Finish::Length;
-        }
-        token = backend.decode_step()?;
-        generated += 1;
     };
-    backend.finish()?;
     Ok(Completion {
         reason,
-        prompt_tokens: n,
-        generated_tokens: generated,
+        prompt_tokens: prompt.tokens.len(),
+        generated_tokens: ids.len() as u32,
     })
+}
+
+pub fn generate<B: Backend + ?Sized>(
+    backend: &mut B,
+    route: &Route,
+    mode: Mode,
+    max_new: u32,
+    prepare: impl FnOnce(&B) -> Result<Prompt>,
+    mut emit: impl FnMut(Token) -> Result<()>,
+) -> Result<Completion> {
+    let prompt = admit(backend, route, mode, max_new, prepare)?;
+    let ids = backend.generate(&prompt, max_new, &mut emit)?;
+    complete(&prompt, max_new, &ids)
 }
 
 #[cfg(test)]
@@ -193,14 +264,49 @@ mod tests {
     }
 
     #[test]
-    fn placement_declarations_and_modes_are_exact() {
-        assert_eq!(Placement::parse("sim"), Ok(Placement::Simulator));
-        assert_eq!(Placement::for_mode("device"), Ok(Placement::OnDevice));
-        for name in ["hybrid", "device", "cpu", ""] {
+    fn a_mode_accepts_only_its_placements() {
+        let all = [
+            Placement::Mock,
+            Placement::Simulator,
+            Placement::OnDevice,
+            Placement::Hybrid,
+        ];
+        for placement in all {
+            assert_eq!(Placement::parse(placement.name()), Ok(placement));
+        }
+        for name in ["device", "cpu", ""] {
             assert!(matches!(Placement::parse(name), Err(Error::Unavailable(_))));
         }
+        for (name, accepted) in [
+            ("mock", &all[..1]),
+            ("sim", &all[1..2]),
+            ("device", &all[2..]),
+        ] {
+            let mode = Mode::parse(name).unwrap();
+            assert_eq!(
+                all.map(|p| mode.accepts(p)),
+                all.map(|p| accepted.contains(&p))
+            );
+        }
         for mode in ["on_device", "hybrid", "Mock"] {
-            assert!(matches!(Placement::for_mode(mode), Err(Error::Invalid(_))));
+            assert!(matches!(Mode::parse(mode), Err(Error::Invalid(_))));
+        }
+    }
+
+    #[test]
+    fn completion_checks_the_returned_ids() {
+        let prompt = Prompt {
+            tokens: vec![1, 2],
+            stops: vec![9],
+            context: 8,
+        };
+        let done =
+            |ids: &[Token]| complete(&prompt, 3, ids).map(|c| (c.reason, c.generated_tokens));
+        assert_eq!(done(&[4, 9]), Ok((Finish::Stop, 2)));
+        assert_eq!(done(&[4, 5, 9]), Ok((Finish::Stop, 3)));
+        assert_eq!(done(&[4, 5, 6]), Ok((Finish::Length, 3)));
+        for bad in [&[][..], &[4], &[9, 4], &[4, 5, 6, 7], &[4, 5, 6, 9]] {
+            assert!(matches!(done(bad), Err(Error::Backend(_))), "{bad:?}");
         }
     }
 }

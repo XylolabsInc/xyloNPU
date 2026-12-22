@@ -25,6 +25,9 @@ class Completion:
     finish_reason: str
     prompt_tokens: int
     completion_tokens: int
+    placement: str
+    # Every selected ID, a final stop ID included.
+    token_ids: list[int]
 
 
 def installed(mode: Mode) -> Iterable[Plugin]:
@@ -44,7 +47,11 @@ def installed(mode: Mode) -> Iterable[Plugin]:
 class Runtime:
     """`mode` selects scripted fixtures (`mock`), a vendor runtime's host simulator (`sim`)
     or an accelerator (`device`). `exports` maps a repo ID to a local export directory or
-    file; other repos are looked up in the Hub cache, never downloaded."""
+    file; other repos are looked up in the Hub cache, never downloaded.
+
+    With `keep_loaded`, a model that can be reused stays on its device after a chat, until
+    another model is used, a run fails or `close` is called. Close it from the thread that
+    ran the chat."""
 
     def __init__(
         self,
@@ -52,11 +59,14 @@ class Runtime:
         mode: Mode = "device",
         plugins: Iterable[Plugin] | None = None,
         exports: Mapping[str, str | Path] | None = None,
+        keep_loaded: bool = False,
     ):
         if mode not in MODES:
             raise ValueError("mode must be mock, sim or device")
         self.mode = mode
         self._lock = Lock()
+        self._keep = keep_loaded
+        self._held = None
         self._catalog = Catalog()
         self._plugins = {}
         self._exports = {repo: Path(path) for repo, path in (exports or {}).items()}
@@ -131,7 +141,12 @@ class Runtime:
             # Session construction is metadata-only. No weight load or worker launch.
             with closing(plugin.session(repo, route.device, local)) as session:
                 budget = Budget(*route.preflight(session, self.mode))
-            result.update(device=route.device, budget=budget._asdict())
+                placement = session.placement()
+            result.update(
+                device=route.device, placement=placement, budget=budget._asdict()
+            )
+            if placement == "hybrid":
+                result.update(npu=plugin.npu_work, host=plugin.host_work)
         return route, result
 
     def inspect(self, repo: str, *, require_device: bool = False) -> dict:
@@ -166,24 +181,69 @@ class Runtime:
                 "expected text messages with system, user or assistant roles"
             )
 
-        parts = []
         with self._lock:
-            route, local, _ = self._route(repo)
-            plugin = self._plugins[route.backend]
-            with closing(plugin.session(repo, route.device, local)) as session:
+            route, session = self._open(repo)
+            keep = False
+            # Rust turns an exception into its message, so keep the original to raise it.
+            raised = []
 
-                def emit(token: int) -> None:
-                    text = session.decode_text(token)
-                    if text:
-                        parts.append(text)
-                        if stream is not None:
-                            stream(text)
+            def original(call, *args):
+                try:
+                    return call(*args)
+                except BaseException as error:
+                    raised.append(error)
+                    raise
 
-                reason, inputs, outputs = route.generate(
+            parts = []
+
+            def emit(token: int) -> None:
+                text = session.decode_text(token)
+                if text:
+                    parts.append(text)
+                    if stream is not None:
+                        stream(text)
+
+            try:
+                reason, inputs, ids = route.generate(
                     session,
                     self.mode,
                     max_new,
-                    lambda: session.prepare(messages),
-                    emit,
+                    lambda: original(session.prepare, messages),
+                    lambda token: original(emit, token),
                 )
-        return Completion("".join(parts), route.backend, reason, inputs, outputs)
+                keep = True
+                placement = session.placement()
+            except Exception as error:
+                # A refused request or a reader that left does not disturb the loaded model.
+                keep = bool(raised) or isinstance(error, ValueError)
+                if raised and error is not raised[0]:
+                    raise raised[0] from None
+                raise
+            finally:
+                if keep and self._keep and getattr(session, "reusable", False):
+                    self._held = (repo, route, session)
+                else:
+                    self._held = None
+                    session.close()
+        return Completion(
+            "".join(parts), route.backend, reason, inputs, len(ids), placement, ids
+        )
+
+    def _open(self, repo: str):
+        """The held session for `repo`, or a new one. A card holds one model at a time."""
+        if self._held is not None:
+            held, route, session = self._held
+            if held == repo:
+                return route, session
+            self._held = None
+            session.close()
+        route, local, _ = self._route(repo)
+        return route, self._plugins[route.backend].session(repo, route.device, local)
+
+    def close(self) -> None:
+        """Release a model kept by `keep_loaded`."""
+        with self._lock:
+            if self._held is not None:
+                session = self._held[2]
+                self._held = None
+                session.close()

@@ -31,7 +31,7 @@ type Messages = list[dict[str, str]]
 class Session(Protocol):
     def device(self) -> tuple[str, str]: ...
     def health(self) -> bool: ...
-    def placement(self) -> Literal["mock", "sim", "on_device"]: ...
+    def placement(self) -> Literal["mock", "sim", "on_device", "hybrid"]: ...
     def memory_budget(self, repo: str) -> Budget: ...
     def load_artifact(self, repo: str) -> None: ...
     def prepare(self, messages: Messages) -> Prompt: ...
@@ -40,6 +40,23 @@ class Session(Protocol):
     def decode_text(self, token: int) -> str: ...
     def finish(self) -> None: ...
     def close(self) -> None: ...
+
+
+class StreamSession(Protocol):
+    """A session whose runtime owns the token loop has `generate` in place of `prefill`,
+    `decode_step` and `finish`. It calls `emit` with each selected ID except a stop ID, returns
+    every selected ID, and lets an exception from `emit` end the generation. With `reusable`,
+    a second `load_artifact` keeps the loaded model and `generate` starts from an empty cache."""
+
+    reusable: bool
+
+    def generate(
+        self,
+        tokens: list[int],
+        stops: list[int],
+        max_new: int,
+        emit: Callable[[int], None],
+    ) -> list[int]: ...
 
 
 @dataclass(frozen=True)
@@ -63,6 +80,11 @@ class Plugin:
     # Validate local files without a native extension or a worker. A full check
     # includes artifacts that the metadata-only mock does not consume.
     inspect_export: Callable[[str, Path, bool], dict] | None = None
+    # Name the files `fetch` downloads by default, given a directory with only the manifest.
+    default_files: Callable[[Path], tuple[str, ...]] | None = None
+    # For hybrid placement: what each side computes, for the CLI to print.
+    npu_work: str | None = None
+    host_work: str | None = None
 
 
 def unavailable(name: str, *suffixes: str) -> Plugin:

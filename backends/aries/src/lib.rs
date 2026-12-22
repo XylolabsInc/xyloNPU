@@ -3,35 +3,51 @@
 
 //! Mobilint ARIES `.mxqpack` sessions on `aries-open-runtime`'s `PackLlmRunner`.
 //!
-//! [`Mode::CpuSim`] runs the runtime's host reference simulator of the MLA100 arithmetic.
-//! [`Mode::Mock`] drives the same loader and dispatch code against the runtime's in-memory
-//! `MockDevice`. Neither opens `/dev/aries*`. No device mode is offered: the pack path still
-//! computes attention, norms and token selection on the host.
+//! [`Mode::Device`] opens an MLA100. [`Mode::CpuSim`] runs the runtime's host reference
+//! simulator of the card's arithmetic. [`Mode::Mock`] drives the same loader and dispatch code
+//! against the runtime's in-memory `MockDevice`.
+//!
+//! On a card the placement is hybrid: the projections and the LM head run on the NPU, and the
+//! runner computes the rest of each step on the host.
 
 #![forbid(unsafe_code)]
 
 use aries_ext::{EntryKind, MxqPackArchive, PackBackend, PackLlmOptions, PackLlmRunner};
-use std::collections::VecDeque;
+use aries_rt::SimpleTokenizer;
 use std::fmt::Display;
+use std::ops::ControlFlow;
+use std::os::unix::fs::FileTypeExt;
 use std::path::{Path, PathBuf};
-use xylo_npu_core::{Backend, Budget, Device, Error, Placement, Result, Token};
+use xylo_npu_core::{Backend, Budget, Device, Error, Placement, Prompt, Result, Sink, Token};
 
 /// LPDDR4X banks on an MLA100 card, each with its own address window.
 pub const BANKS: usize = 4;
 pub const BANK_BYTES: u64 = aries_mxq::ARIES_DRAM_BANK_BYTES;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Mode {
     CpuSim,
     Mock,
+    /// The card's device node.
+    Device(PathBuf),
 }
 
 impl Mode {
-    pub fn parse(name: &str) -> Result<Self> {
-        match name {
-            "sim" => Ok(Self::CpuSim),
-            "mock" => Ok(Self::Mock),
-            _ => Err(Error::Invalid("ARIES mode must be sim or mock".into())),
+    /// Parse a device ID from the plugin's inventory: `cpu-sim:0`, `mock:0` or a device node.
+    pub fn parse(id: &str) -> Result<Self> {
+        match id {
+            "cpu-sim:0" => Ok(Self::CpuSim),
+            "mock:0" => Ok(Self::Mock),
+            _ if id.starts_with("/dev/aries") => Ok(Self::Device(id.into())),
+            _ => Err(Error::Invalid(format!("unknown ARIES device {id}"))),
+        }
+    }
+
+    fn id(&self) -> String {
+        match self {
+            Self::CpuSim => "cpu-sim:0".into(),
+            Self::Mock => "mock:0".into(),
+            Self::Device(node) => node.display().to_string(),
         }
     }
 }
@@ -55,7 +71,15 @@ pub struct AriesPack {
     context: usize,
     info: PackInfo,
     runner: Option<PackLlmRunner>,
-    pending: Option<VecDeque<Token>>,
+}
+
+/// Turns generated IDs into text.
+pub struct Text(SimpleTokenizer);
+
+impl Text {
+    pub fn decode(&self, ids: &[Token]) -> Result<String> {
+        self.0.decode(ids).map_err(backend)
+    }
 }
 
 fn backend(error: impl Display) -> Error {
@@ -110,7 +134,6 @@ impl AriesPack {
             context,
             info,
             runner: None,
-            pending: None,
         })
     }
 
@@ -139,17 +162,16 @@ impl AriesPack {
         Ok(self.runner()?.eos_token_ids().to_vec())
     }
 
-    pub fn decode(&self, ids: &[Token]) -> Result<String> {
-        let tokenizer = self
-            .runner()?
+    /// The pack's tokenizer, usable while `generate` holds the session.
+    pub fn text(&self) -> Result<Text> {
+        self.runner()?
             .tokenizer()
-            .ok_or_else(|| Error::Invalid("pack has no tokenizer".into()))?;
-        tokenizer.decode(ids).map_err(backend)
+            .map(|t| Text(t.clone()))
+            .ok_or_else(|| Error::Invalid("pack has no tokenizer".into()))
     }
 
     /// Release the runner and any registrations it holds.
     pub fn close(&mut self) -> Result<()> {
-        self.pending = None;
         match self.runner.take() {
             Some(mut runner) => runner.shutdown().map_err(backend),
             None => Ok(()),
@@ -159,24 +181,28 @@ impl AriesPack {
 
 impl Backend for AriesPack {
     fn device(&self) -> Result<Device> {
-        let id = match self.mode {
-            Mode::CpuSim => "cpu-sim:0",
-            Mode::Mock => "mock:0",
-        };
         Ok(Device {
             backend: "aries".into(),
-            id: id.into(),
+            id: self.mode.id(),
         })
     }
 
+    /// The pack is there and so is the device node. Nothing is opened.
     fn health(&self) -> Result<bool> {
-        Ok(self.path.is_file())
+        let node = match &self.mode {
+            Mode::Device(node) => {
+                std::fs::metadata(node).is_ok_and(|m| m.file_type().is_char_device())
+            }
+            _ => true,
+        };
+        Ok(node && self.path.is_file())
     }
 
     fn placement(&self) -> Result<Placement> {
         Ok(match self.mode {
             Mode::CpuSim => Placement::Simulator,
             Mode::Mock => Placement::Mock,
+            Mode::Device(_) => Placement::Hybrid,
         })
     }
 
@@ -191,16 +217,17 @@ impl Backend for AriesPack {
         })
     }
 
+    /// A loaded pack stays loaded, so one session can serve several generations.
     fn load_artifact(&mut self, _repo: &str) -> Result<()> {
         if self.runner.is_some() {
-            return Err(Error::Invalid("pack is already loaded".into()));
+            return Ok(());
         }
-        let backend_kind = match self.mode {
-            Mode::CpuSim => PackBackend::CpuSim,
-            Mode::Mock => PackBackend::Mock,
-        };
         let options = PackLlmOptions {
-            backend: backend_kind,
+            backend: match &self.mode {
+                Mode::CpuSim => PackBackend::CpuSim,
+                Mode::Mock => PackBackend::Mock,
+                Mode::Device(node) => PackBackend::Device(node.clone()),
+            },
             num_banks: BANKS,
             max_seq_len: self.context,
             ..PackLlmOptions::default()
@@ -217,59 +244,56 @@ impl Backend for AriesPack {
         Ok(())
     }
 
-    /// The runner owns its decode loop, so prefill runs the whole greedy generation and
-    /// buffers the selected IDs. The stop set must equal the pack's EOS set.
-    fn prefill(&mut self, prompt: &[Token], stops: &[Token], max_new: u32) -> Result<Token> {
-        if self.pending.is_some() {
-            return Err(Error::Invalid("a generation is already active".into()));
-        }
+    /// The runner owns its decode loop and resets its KV cache first. A failed sink ends the
+    /// loop between two steps and leaves the pack loaded. The stop set must equal the pack's
+    /// EOS set.
+    fn generate(&mut self, prompt: &Prompt, max_new: u32, emit: Sink<'_>) -> Result<Vec<Token>> {
+        let expected = match &self.mode {
+            Mode::CpuSim => "cpu-sim".into(),
+            Mode::Mock => "mock".into(),
+            Mode::Device(node) => format!("device:{}", node.display()),
+        };
         let runner = self
             .runner
             .as_mut()
             .ok_or_else(|| Error::Invalid("load the ARIES pack first".into()))?;
-        let mut want = stops.to_vec();
-        let mut eos = runner.eos_token_ids().to_vec();
-        want.sort_unstable();
-        want.dedup();
-        eos.sort_unstable();
-        eos.dedup();
-        if want != eos {
+        let sorted = |ids: &[Token]| {
+            let mut ids = ids.to_vec();
+            ids.sort_unstable();
+            ids.dedup();
+            ids
+        };
+        if sorted(&prompt.stops) != sorted(runner.eos_token_ids()) {
             return Err(Error::Invalid(
                 "stop IDs must equal the pack's EOS set".into(),
             ));
         }
+        let mut failure = None;
         let report = runner
-            .generate_ids(prompt, max_new as usize, true)
+            .generate_ids_with(&prompt.tokens, max_new as usize, true, &mut |id| {
+                if prompt.stops.contains(&id) {
+                    return ControlFlow::Continue(());
+                }
+                match emit(id) {
+                    Ok(()) => ControlFlow::Continue(()),
+                    Err(error) => {
+                        failure = Some(error);
+                        ControlFlow::Break(())
+                    }
+                }
+            })
             .map_err(backend)?;
-        if self.mode == Mode::CpuSim && report.backend != "cpu-sim" {
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        // The Raon runner reports the `Debug` form of its backend.
+        if report.backend != expected && !report.arch_family.starts_with("Raon") {
             return Err(Error::Backend(format!(
-                "expected the CpuSim backend, got {}",
+                "expected the {expected} backend, got {}",
                 report.backend
             )));
         }
-        let mut ids = VecDeque::from(report.generated_ids);
-        if ids.is_empty() || ids.len() > max_new as usize {
-            return Err(Error::Backend("runner returned an invalid ID count".into()));
-        }
-        let first = ids.pop_front().expect("nonempty");
-        self.pending = Some(ids);
-        Ok(first)
-    }
-
-    fn decode_step(&mut self) -> Result<Token> {
-        self.pending
-            .as_mut()
-            .ok_or_else(|| Error::Invalid("prefill required".into()))?
-            .pop_front()
-            .ok_or_else(|| Error::Backend("runner returned fewer IDs than requested".into()))
-    }
-
-    fn finish(&mut self) -> Result<()> {
-        match self.pending.take() {
-            Some(ids) if ids.is_empty() => Ok(()),
-            Some(_) => Err(Error::Backend("unexpected trailing IDs".into())),
-            None => Err(Error::Invalid("prefill required".into())),
-        }
+        Ok(report.generated_ids)
     }
 }
 
@@ -293,6 +317,15 @@ mod tests {
             assert!(AriesPack::open(&path, Mode::CpuSim, 64).is_err());
         }
         std::fs::remove_dir_all(dir).unwrap();
-        assert!(matches!(Mode::parse("device"), Err(Error::Invalid(_))));
+    }
+
+    #[test]
+    fn device_ids_round_trip() {
+        for id in ["cpu-sim:0", "mock:0", "/dev/aries0", "/dev/aries1"] {
+            assert_eq!(Mode::parse(id).unwrap().id(), id);
+        }
+        for id in ["device", "sim", "/dev/dxrt0", ""] {
+            assert!(matches!(Mode::parse(id), Err(Error::Invalid(_))));
+        }
     }
 }

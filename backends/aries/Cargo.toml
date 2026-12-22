@@ -12,8 +12,8 @@ publish.workspace = true
 [dependencies]
 aries-ext.workspace = true
 aries-mxq.workspace = true
+aries-rt.workspace = true
 xylo-npu-core.workspace = true
 
 [dev-dependencies]
-aries-rt.workspace = true
 serde_json = "1"

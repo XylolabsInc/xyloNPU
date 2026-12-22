@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
-"""ARIES adapter. A local `.mxqpack` runs on aries-open-runtime's CpuSim (`--sim`) or
-mock device (`--mock`); without one, `--mock` uses a fixture of `PackLlmRunner`. No device
-path is offered."""
+"""ARIES adapter. A local `.mxqpack` runs on an MLA100 card, on aries-open-runtime's CpuSim
+(`--sim`) or on its mock device (`--mock`); without one, `--mock` uses a fixture of
+`PackLlmRunner`."""
 
 import zlib
+from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
@@ -13,9 +14,10 @@ from .. import _core, exports
 from ..api import Budget, Files, Messages, Plugin, Prompt, TextStream, single_user
 from .mock import EOS, MockSession
 
-# The top-level pack only. Name another variant's file with an explicit export path.
+# Top-level packs only. Name another variant's file with an explicit export path.
 FILES = Files(("MANIFEST", "MANIFEST.json", "*.mxqpack"), ("*/*",))
 CONTEXT = 2048
+DEVICES = Path("/dev")
 
 
 class Report(NamedTuple):
@@ -54,10 +56,32 @@ class Aries(MockSession):
         super().close()
 
 
+def listed(root: Path) -> list[str]:
+    """Top-level packs in the order of the export's manifest. The first is the default."""
+    if not any((root / f).is_file() for f in ("MANIFEST", "MANIFEST.json")):
+        return []
+    try:
+        names = exports.digests(root)
+    except ValueError:  # an empty or damaged manifest names no default
+        return []
+    return [n for n in names if "/" not in n and n.endswith(".mxqpack")]
+
+
+def default_files(root: Path) -> tuple[str, ...]:
+    names = listed(root)
+    if not names:
+        raise ValueError("the export's manifest lists no top-level .mxqpack")
+    return (names[0],)
+
+
 def pack_file(local: Path) -> tuple[Path, Path]:
-    """The `.mxqpack` to load and the export root that holds its MANIFEST."""
+    """The `.mxqpack` to load and the export root that holds its MANIFEST. A directory gives
+    the manifest's first pack, or the only one if that was not downloaded."""
     if local.is_dir():
         packs = sorted(local.glob("*.mxqpack"))
+        first = [local / name for name in listed(local)[:1]]
+        if first and first[0] in packs:
+            return first[0], local
         if len(packs) != 1:
             raise ValueError(f"{local} holds {len(packs)} top-level packs; name one")
         return packs[0], local
@@ -88,12 +112,15 @@ def inspect_export(repo: str, local: Path, full: bool) -> dict:
 class AriesPack:
     """A published `.mxqpack` on the runtime's `PackLlmRunner`, verified before loading."""
 
-    def __init__(self, local: Path, mode: str, context: int = CONTEXT):
+    reusable = True
+
+    def __init__(self, local: Path, device: str, context: int = CONTEXT):
         native = getattr(_core, "AriesPack", None)
         if native is None:
             raise RuntimeError("this build has no aries backend")
         self.pack, _ = pack_file(local)
-        self.native = native(str(self.pack), mode, context)
+        self.native = native(str(self.pack), device, context)
+        self.text = None
         self.stream = None
 
     def info(self) -> dict:
@@ -113,23 +140,25 @@ class AriesPack:
 
     def load_artifact(self, repo: str) -> None:
         self.native.load_artifact(repo)
+        if self.text is None:
+            self.text = self.native.text()
 
     def prepare(self, messages: Messages) -> Prompt:
         ids = self.native.encode_chat(single_user(messages, "aries"))
         return Prompt(ids, self.native.eos(), self.native.context())
 
-    def prefill(self, tokens: list[int], stops: list[int], max_new: int) -> int:
-        self.stream = TextStream(self.native.decode)
-        return self.native.prefill(tokens, stops, max_new)
-
-    def decode_step(self) -> int:
-        return self.native.decode_step()
+    def generate(
+        self,
+        tokens: list[int],
+        stops: list[int],
+        max_new: int,
+        emit: Callable[[int], None],
+    ) -> list[int]:
+        self.stream = TextStream(self.text.decode)
+        return self.native.generate(tokens, stops, max_new, emit)
 
     def decode_text(self, token: int) -> str:
         return self.stream.step(token)
-
-    def finish(self) -> None:
-        self.native.finish()
 
     def close(self) -> None:
         self.native.close()
@@ -141,13 +170,23 @@ def plugin() -> Plugin:
             return ("mock:0",) if mode == "mock" else ()
         if not hasattr(_core, "AriesPack"):
             return ()
-        return {"sim": ("cpu-sim:0",), "mock": ("mock:0",)}.get(mode, ())
+        if mode == "device":
+            nodes = DEVICES.glob("aries[0-9]*")
+            return tuple(sorted(str(p) for p in nodes if p.is_char_device()))
+        return {"sim": ("cpu-sim:0",), "mock": ("mock:0",)}[mode]
 
     def session(repo: str, device: str, local: Path | None):
         if local is None:
             return Aries()
-        return AriesPack(local, "sim" if device.startswith("cpu-sim") else "mock")
+        return AriesPack(local, device)
 
     return Plugin(
-        "aries", inventory, session, files=FILES, inspect_export=inspect_export
+        "aries",
+        inventory,
+        session,
+        files=FILES,
+        inspect_export=inspect_export,
+        default_files=default_files,
+        npu_work="attention, MLP and LM-head projections",
+        host_work="embeddings, norms, RoPE, attention, activations, token selection",
     )
