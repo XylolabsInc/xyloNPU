@@ -638,6 +638,8 @@ version = "0.1.0"
 dependencies = [
  "aries-ext",
  "aries-mxq",
+ "aries-rt",
+ "serde_json",
  "xylo-npu-core",
 ]
 
