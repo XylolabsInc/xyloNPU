@@ -165,7 +165,7 @@ class CliTests(unittest.TestCase):
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
                     # The test run itself may be under nohup.
-                    preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_DFL),
+                    preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_DFL),  # noqa: PLW1509
                 ) as child,
             ):
                 try:

@@ -64,9 +64,11 @@ class FetchTests(unittest.TestCase):
             return dest
 
         out = io.StringIO()
-        with patch.object(exports, "fetch", side_effect=fake_fetch):
-            with redirect_stdout(out):
-                cli._execute(cli._parser().parse_args(argv))
+        with (
+            patch.object(exports, "fetch", side_effect=fake_fetch),
+            redirect_stdout(out),
+        ):
+            cli._execute(cli._parser().parse_args(argv))
         return out.getvalue(), snapshot
 
     def test_aries_defaults_to_first_top_level_pack(self):
