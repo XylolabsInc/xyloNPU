@@ -19,9 +19,9 @@ xylo-npu-core = { path = "core" }
 aries-ext = { git = "https://github.com/XylolabsInc/aries-open-runtime", tag = "v0.1.5" }
 aries-rt = { git = "https://github.com/XylolabsInc/aries-open-runtime", tag = "v0.1.5" }
 aries-mxq = { git = "https://github.com/XylolabsInc/aries-open-runtime", tag = "v0.1.5" }
-dx-llm = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.1.3" }
-dx-pack = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.1.3" }
-dx-rt = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.1.3" }
+dx-llm = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.4.0" }
+dx-pack = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.4.0" }
+dx-rt = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.4.0" }
 
 [profile.release]
 lto = "thin"
