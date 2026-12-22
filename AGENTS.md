@@ -3,13 +3,14 @@
 
 # AGENTS.md
 
-Guide for automated agents working in `xyloNPU`. To install and try it, follow the quickstart in [README.md](README.md#quickstart-for-agents).
+For working on the code. To install and try xyloNPU, follow the [quickstart](README.md#quickstart-for-agents).
 
 ## Repository map
 
 - `core`: the Rust scheduler. `bindings`: its Python module. `backends/aries`, `backends/dxm1`: optional native backends.
 - `python/xylo_npu`: the CLI, the server and the plugins, one per device family.
-- `tests`: they run without a device.
+- `tests`: run without a device.
+- `docs`: [usage](docs/usage.md) and [backends](docs/backends.md).
 
 ## Standard commands
 
@@ -24,6 +25,16 @@ ruff check --no-cache .
 ```
 
 `--all-features` needs Rust 1.100 or newer.
+
+Some tests need a downloaded export and skip without one. Set the variable to its directory:
+
+| Variable | Export |
+| --- | --- |
+| `XYLO_NPU_ARIES_EXPORT` | `Xylolabs/Qwen3.5-0.8B-Mobilint-ARIES`, with the `aries` feature |
+| `XYLO_NPU_DEEPX_EXPORT` | `Xylolabs/Qwen3-0.6B-DEEPX`, with the `dxm1` feature |
+| `XYLO_NPU_QC_EXPORT` | `Xylolabs/Llama-3.2-1B-Instruct-QC` |
+
+The Rust simulator test reads `XYLO_NPU_ARIES_PACK`, the path of a `.mxqpack` file: `cargo test --release -p xylo-npu-aries`.
 
 ## Rules
 
