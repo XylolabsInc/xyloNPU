@@ -51,7 +51,7 @@ Suffix `-QC`. Mock only. With a downloaded export, it reads the QNN runner's `ma
 
 ## Native features
 
-The `aries` and `dxm1` features are off by default and need Rust 1.100 or newer. They build against aries-open-runtime v0.1.2 and dx-open-runtime v0.1.3. This runs a small model on the ARIES simulator:
+The `aries` and `dxm1` features are off by default and need Rust 1.100 or newer. They build against aries-open-runtime v0.1.5 and dx-open-runtime v0.1.3. This runs a small model on the ARIES simulator:
 
 ```sh
 MATURIN_PEP517_ARGS="--features aries,dxm1" uv pip install --reinstall-package xylo-npu '.[exports]'

@@ -11,7 +11,7 @@ Install xyloNPU with the [README](../README.md) first.
 | --- | --- |
 | `--mock` | Scripted token IDs. No model math |
 | `--sim` | A vendor runtime's host simulator: ARIES, or Tensix with a ttsim worker |
-| neither | A card. Only Tensix has one in v0.1.0 |
+| neither | A card. Only Tensix has one in v0.1.1 |
 
 A session that reports a different placement from the one you asked for is refused before any weights load.
 
