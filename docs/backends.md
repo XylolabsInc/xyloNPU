@@ -33,7 +33,7 @@ Suffix `-Mobilint-ARIES`. With the `aries` [feature](#native-features), a downlo
 
 `--sim` runs the same pack on the runtime's CPU simulator. `--mock` drives the loader on a mock device, and the text it prints is filler. Context is 2,048 tokens.
 
-Prompts use the chat prompt that aries-open-runtime has for the model. Granite 4.2, LFM2.5-2.6B and LFM3-1.7B think before they answer, so give them a larger `--max-new`. Packs of base models without a chat template, such as Gemma 4 base and CellGemma, are refused.
+Prompts use the chat prompt that aries-open-runtime has for the model. Some models, such as Granite 4.2 and LFM3-1.7B, think before they answer; give them a larger `--max-new`. Packs without a chat template, such as the Gemma 4 base models, are refused.
 
 ## Tenstorrent Tensix
 

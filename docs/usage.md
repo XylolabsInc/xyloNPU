@@ -60,7 +60,7 @@ xylo-npu fetch Xylolabs/Qwen3.5-0.8B-Mobilint-ARIES     # 1.3 GB
 xylo-npu doctor Xylolabs/Qwen3.5-0.8B-Mobilint-ARIES
 ```
 
-`doctor` checks the files against the export's SHA-256 manifest and reports what it holds. The manifest and the files must come from the same revision.
+`doctor` checks the files against the export's SHA-256 manifest and reports what it holds. It also fails for an ARIES pack without a chat template if a card is present or you add `--mock`, even when the files are fine. The manifest and the files must come from the same revision.
 
 ARIES repos can hold several packs. `fetch` takes the first one in `MANIFEST`, which is the one the model card recommends, and `run` uses it. For another, name it with `fetch --file` and pass its path with `--path`.
 
