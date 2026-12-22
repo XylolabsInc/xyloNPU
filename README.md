@@ -193,7 +193,7 @@ Only the Tensix row went through xyloNPU itself. The other rows ran the same exp
 | DEEPX DX-M1 | 4 frames of one compiled graph with `dx_open_rt` | All 10,240 output values match `dxcc-sim` bit for bit |
 | Qualcomm QCS6490 DragonWing | Qwen3-0.6B with the standalone QNN runner | Both test prompts answered correctly |
 
-`doctor` also read 132 `-QC` export manifests: it accepted all 45 LLM exports and rejected the 87 others.
+xyloNPU also parsed 132 `-QC` export manifests without a device: it accepted all 45 LLM exports and rejected the 87 others.
 
 ## Tests
 
