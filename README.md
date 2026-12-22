@@ -4,7 +4,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg">
-    <img src="assets/hero-light.svg" alt="xyloNPU: one runtime, four NPU backends (DEEPX DX-M1, Mobilint ARIES, Tenstorrent Tensix, QCS6490 DragonWing)" width="100%">
+    <img src="assets/hero-light.svg" alt="xyloNPU: one LLM runtime for NPUs (DEEPX DX-M1, Mobilint ARIES, Tenstorrent Tensix, QCS6490 DragonWing)" width="100%">
   </picture>
 </p>
 
@@ -22,7 +22,7 @@
   <a href="docs/backends.md#qcs6490-dragonwing"><img src="https://img.shields.io/badge/QCS6490%20DragonWing-0969da" alt="QCS6490 DragonWing"></a>
 </p>
 
-xyloNPU runs text generation from Hugging Face model exports, with backends for four NPU families. The end of the repo name picks the backend. Use it from the command line, from Python, or through a local OpenAI-style chat server.
+xyloNPU runs text generation from Hugging Face model exports, with backends for DEEPX DX-M1, Mobilint ARIES, Tenstorrent Tensix and QCS6490 DragonWing. The end of the repo name picks the backend. Use it from the command line, from Python, or through a local OpenAI-style chat server.
 
 In v0.1.1 only the Tensix backend opens a card, one chip at a time. DX-M1 and QCS6490 are mock only, and ARIES also has a host simulator.
 
