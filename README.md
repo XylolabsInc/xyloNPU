@@ -5,6 +5,28 @@
 
 Run NPU inference through one Rust scheduler and Python CLI or loopback HTTP server across Tenstorrent Tensix, Mobilint ARIES, DEEPX DX-M1, and Qualcomm QCS6490 DragonWing.
 
+## How to start with agents
+
+Start Claude Code, Codex, Gemini CLI or another coding agent in an empty folder and paste this:
+
+```text
+Set up https://github.com/XylolabsInc/xyloNPU for me.
+1. Read its README.md and AGENTS.md, then follow "Quickstart (for agents)" in the README.
+2. Run the prerequisite checks and tell me what is missing before you install anything.
+3. Install the release its quickstart names.
+4. Run the smoke test. It should end with:
+   mock dx-m1
+5. Show me the real output, say whether it matches, and list what you installed and where.
+Ask me before you use sudo, install or load a driver, or open a card.
+```
+
+Then ask for what you need, for example:
+
+- "Start the chat completions server in mock mode and send it a request with curl."
+- "Check a downloaded export with xylo-npu doctor and tell me which backend it needs."
+
+Mock mode needs no device. Only the Tensix route opens hardware, through a tensix-runner worker, and the agent asks before it does that. [AGENTS.md](AGENTS.md) has the build, test and safety rules for working on the code.
+
 ## Quickstart (for agents)
 
 Last run on Linux x86_64 with Python 3.14.0, Rust 1.100.1 and uv 0.9.8. The mock commands need no device and no model download.
