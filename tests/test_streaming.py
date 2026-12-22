@@ -158,12 +158,13 @@ class StreamTests(unittest.TestCase):
         self.assertEqual(self.log[-1], f"close {REPO}")
 
     def test_an_exit_during_the_load_is_not_an_error(self):
-        for error in (KeyboardInterrupt(), SystemExit(143), FileNotFoundError("gone")):
+        for error in (KeyboardInterrupt(), SystemExit(143), ValueError("bad pack")):
             runtime = self.runtime([error], keep_loaded=True)
             with self.assertRaises(type(error)) as caught:
                 runtime.chat(REPO, MESSAGES)
             self.assertIs(caught.exception, error)
             self.assertEqual(self.log, [f"close {REPO}"])
+            self.assertIsNone(runtime._held)
         with self.assertRaisesRegex(RuntimeError, "KeyError: 'x'"):
             self.runtime([KeyError("x")]).chat(REPO, MESSAGES)
 

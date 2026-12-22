@@ -186,6 +186,7 @@ class Runtime:
             keep = False
             # Errors from the request side: preparing the prompt or delivering the text.
             raised = []
+            loaded = False
 
             def original(call, *args):
                 try:
@@ -203,12 +204,17 @@ class Runtime:
                     if stream is not None:
                         stream(text)
 
+            def prepare():
+                nonlocal loaded
+                loaded = True
+                return original(session.prepare, messages)
+
             try:
                 reason, inputs, ids = route.generate(
                     session,
                     self.mode,
                     max_new,
-                    lambda: original(session.prepare, messages),
+                    prepare,
                     lambda token: original(emit, token),
                 )
                 keep = True
@@ -221,7 +227,9 @@ class Runtime:
                         stream(tail)
             except Exception as error:
                 # A refused request or a reader that left does not disturb the loaded model.
-                keep = keep or bool(raised) or isinstance(error, ValueError)
+                keep = (
+                    keep or bool(raised) or (loaded and isinstance(error, ValueError))
+                )
                 raise
             finally:
                 if keep and self._keep and getattr(session, "reusable", False):
