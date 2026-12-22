@@ -34,10 +34,12 @@ Some tests need a downloaded export and skip without one. Set the variable to it
 | `XYLO_NPU_DEEPX_EXPORT` | `Xylolabs/Qwen3-0.6B-DEEPX`, with the `dxm1` feature |
 | `XYLO_NPU_QC_EXPORT` | `Xylolabs/Llama-3.2-1B-Instruct-QC` |
 
+`ARIES_RT`, the path of an `aries-rt` binary of the pinned version, also compares token IDs with it on the simulator.
+
 The Rust simulator test reads `XYLO_NPU_ARIES_PACK`, the path of a `.mxqpack` file: `cargo test --release -p xylo-npu-aries`.
 
 ## Rules
 
-- Use `--mock` unless the user asks for hardware. Ask before you pass `--tensix`: it starts a worker that opens a chip.
+- Use `--mock` unless the user asks for hardware. Ask before you run `run` or `serve` without `--mock` or `--sim`, or pass `--tensix`: they open a card.
 - Pick the backend from the repo suffix, and keep `resolve` refusing a device path that isn't offered.
 - The server listens on loopback only. Don't change that without being asked.

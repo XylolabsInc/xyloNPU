@@ -9,15 +9,27 @@ Without a downloaded export, `--mock` gives a fixed reply for DX-M1, ARIES and Q
 
 ## DEEPX DX-M1
 
-Suffix `-DEEPX`. Mock only: [dx-open-runtime](https://github.com/XylolabsInc/dx-open-runtime) has no host simulator, and its decoders still run embeddings, norms, RoPE, attention and sampling on the host. The card path stays off until every model operation runs on the NPU.
+Suffix `-DEEPX`. With the `dxm1` [feature](#native-features), a downloaded export runs on `/dev/dxrt0` through the dense decoder of [dx-open-runtime](https://github.com/XylolabsInc/dx-open-runtime). It uses the options of the model cards: the export's `prefill*/` graphs, fast math and up to six host threads.
 
-With a downloaded export, the mock reads the dimensions, graph list and memory plan through dx-open-runtime and runs its prompt driver over scripted IDs. That needs the `dxm1` [feature](#native-features), a numeric `dims.txt` and the tokenizer.
+| Runs on | Work |
+| --- | --- |
+| NPU | Attention, MLP and LM-head projections |
+| Host | Embeddings, norms, RoPE, attention over the KV cache, activations, token selection |
+
+The export needs a numeric `pack/dims.txt`; LFM3 layouts and exports with `graphs/resident/` are refused. Context is 2,048 tokens. Prompts use the export's chat template, with reasoning turned off where the template has that switch.
+
+There is no simulator. With a downloaded export, the mock reads the dimensions, graph list and memory plan through dx-open-runtime and runs its token loop over scripted IDs.
 
 ## Mobilint ARIES
 
-Suffix `-Mobilint-ARIES`. With the `aries` [feature](#native-features), `--sim` runs a downloaded `.mxqpack` on the CPU simulator in [aries-open-runtime](https://github.com/XylolabsInc/aries-open-runtime). `--mock` drives the same loader on a mock device, and the text it prints is filler.
+Suffix `-Mobilint-ARIES`. With the `aries` [feature](#native-features), a downloaded `.mxqpack` runs on the first `/dev/aries*` node through the pack runner of [aries-open-runtime](https://github.com/XylolabsInc/aries-open-runtime), with the same options as `aries-rt pack-llm --chat`.
 
-The card path is off for the same reason as on DX-M1: attention, norms and token selection still run on the host.
+| Runs on | Work |
+| --- | --- |
+| NPU | Attention, MLP and LM-head projections |
+| Host | Embeddings, norms, RoPE, attention over the KV cache, activations, token selection |
+
+`--sim` runs the same pack on the runtime's CPU simulator, which is much slower. `--mock` drives the loader on a mock device, and the text it prints is filler. Context is 2,048 tokens.
 
 ## Tenstorrent Tensix
 
@@ -51,7 +63,7 @@ Suffix `-QC`. Mock only. With a downloaded export, it reads the QNN runner's `ma
 
 ## Native features
 
-The `aries` and `dxm1` features are off by default and need Rust 1.100 or newer. They build against aries-open-runtime v0.1.5 and dx-open-runtime v0.1.3. This runs a small model on the ARIES simulator:
+The `aries` and `dxm1` features are off by default and need Rust 1.100 or newer. They build against aries-open-runtime v0.2.0 and dx-open-runtime v0.4.0. This runs a small model on the ARIES simulator:
 
 ```sh
 MATURIN_PEP517_ARGS="--features aries,dxm1" uv pip install --reinstall-package xylo-npu '.[exports]'
@@ -63,4 +75,4 @@ xylo-npu run Xylolabs/Qwen3.5-0.8B-Mobilint-ARIES "What is 2+2?" --sim
 
 A plugin registers a factory under the `xylo_npu.backends.v1` entry point group and returns the `Plugin` in [api.py](../python/xylo_npu/api.py). The factory and the session constructor may read metadata only: no weights, no worker, no device. The Rust side is the `Backend` trait in [core/src/lib.rs](../core/src/lib.rs); the crates in [backends/](../backends) implement it.
 
-The session owns the model and the KV cache. Prefill returns the first token ID, and each decode step returns one more. The host renders the chat template, tokenizes, checks limits and writes the text.
+The session owns the model and the KV cache. Prefill returns the first token ID, and each decode step returns one more. If the runtime has its own token loop, give the session a `generate` method instead (`StreamSession` in the same file). The host renders the chat template, tokenizes, checks limits and writes the text.
