@@ -4,8 +4,8 @@ version = 4
 
 [[package]]
 name = "aries-ext"
-version = "0.1.0"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?rev=db5602ce43033ac456e602a7a50232bc352af9c9#db5602ce43033ac456e602a7a50232bc352af9c9"
+version = "0.1.2"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.1.2#fe853e5323454b88612d968eebf1cc9ed380d2cf"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
@@ -24,8 +24,8 @@ dependencies = [
 
 [[package]]
 name = "aries-ioctl"
-version = "0.1.0"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?rev=db5602ce43033ac456e602a7a50232bc352af9c9#db5602ce43033ac456e602a7a50232bc352af9c9"
+version = "0.1.2"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.1.2#fe853e5323454b88612d968eebf1cc9ed380d2cf"
 dependencies = [
  "libc",
  "serde",
@@ -34,8 +34,8 @@ dependencies = [
 
 [[package]]
 name = "aries-mxq"
-version = "0.1.0"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?rev=db5602ce43033ac456e602a7a50232bc352af9c9#db5602ce43033ac456e602a7a50232bc352af9c9"
+version = "0.1.2"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.1.2#fe853e5323454b88612d968eebf1cc9ed380d2cf"
 dependencies = [
  "memmap2",
  "serde",
@@ -46,8 +46,8 @@ dependencies = [
 
 [[package]]
 name = "aries-prof"
-version = "0.1.0"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?rev=db5602ce43033ac456e602a7a50232bc352af9c9#db5602ce43033ac456e602a7a50232bc352af9c9"
+version = "0.1.2"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.1.2#fe853e5323454b88612d968eebf1cc9ed380d2cf"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
@@ -58,8 +58,8 @@ dependencies = [
 
 [[package]]
 name = "aries-rt"
-version = "0.1.0"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?rev=db5602ce43033ac456e602a7a50232bc352af9c9#db5602ce43033ac456e602a7a50232bc352af9c9"
+version = "0.1.2"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.1.2#fe853e5323454b88612d968eebf1cc9ed380d2cf"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
@@ -213,7 +213,7 @@ dependencies = [
 [[package]]
 name = "dx-llm"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?rev=7137b2e960ecb5f20dcb06b109e688df14413568#7137b2e960ecb5f20dcb06b109e688df14413568"
+source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.1.3#75aff7b5082325f154b0ce040f70660c3d34d0a9"
 dependencies = [
  "bytemuck",
  "dx-pack",
@@ -227,7 +227,7 @@ dependencies = [
 [[package]]
 name = "dx-pack"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?rev=7137b2e960ecb5f20dcb06b109e688df14413568#7137b2e960ecb5f20dcb06b109e688df14413568"
+source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.1.3#75aff7b5082325f154b0ce040f70660c3d34d0a9"
 dependencies = [
  "bytemuck",
  "crc32fast",
@@ -244,7 +244,7 @@ dependencies = [
 [[package]]
 name = "dx-profiler"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?rev=7137b2e960ecb5f20dcb06b109e688df14413568#7137b2e960ecb5f20dcb06b109e688df14413568"
+source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.1.3#75aff7b5082325f154b0ce040f70660c3d34d0a9"
 dependencies = [
  "dxnn",
  "serde",
@@ -254,7 +254,7 @@ dependencies = [
 [[package]]
 name = "dx-rt"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?rev=7137b2e960ecb5f20dcb06b109e688df14413568#7137b2e960ecb5f20dcb06b109e688df14413568"
+source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.1.3#75aff7b5082325f154b0ce040f70660c3d34d0a9"
 dependencies = [
  "bytemuck",
  "dx-uapi",
@@ -265,7 +265,7 @@ dependencies = [
 [[package]]
 name = "dx-uapi"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?rev=7137b2e960ecb5f20dcb06b109e688df14413568#7137b2e960ecb5f20dcb06b109e688df14413568"
+source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.1.3#75aff7b5082325f154b0ce040f70660c3d34d0a9"
 dependencies = [
  "libc",
 ]
@@ -273,7 +273,7 @@ dependencies = [
 [[package]]
 name = "dxnn"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?rev=7137b2e960ecb5f20dcb06b109e688df14413568#7137b2e960ecb5f20dcb06b109e688df14413568"
+source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.1.3#75aff7b5082325f154b0ce040f70660c3d34d0a9"
 dependencies = [
  "bytemuck",
 ]
@@ -377,39 +377,6 @@ name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
-
-[[package]]
-name = "xylo-npu-aries"
-version = "0.1.0"
-dependencies = [
- "aries-ext",
- "aries-mxq",
- "xylo-npu-core",
-]
-
-[[package]]
-name = "xylo-npu-core"
-version = "0.1.0"
-
-[[package]]
-name = "xylo-npu-dxm1"
-version = "0.1.0"
-dependencies = [
- "dx-llm",
- "dx-pack",
- "dx-rt",
- "xylo-npu-core",
-]
-
-[[package]]
-name = "xylo-npu-python"
-version = "0.1.0"
-dependencies = [
- "xylo-npu-aries",
- "xylo-npu-core",
- "xylo-npu-dxm1",
- "pyo3",
-]
 
 [[package]]
 name = "pkg-config"
@@ -664,6 +631,39 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "xylo-npu-aries"
+version = "0.1.0"
+dependencies = [
+ "aries-ext",
+ "aries-mxq",
+ "xylo-npu-core",
+]
+
+[[package]]
+name = "xylo-npu-core"
+version = "0.1.0"
+
+[[package]]
+name = "xylo-npu-dxm1"
+version = "0.1.0"
+dependencies = [
+ "dx-llm",
+ "dx-pack",
+ "dx-rt",
+ "xylo-npu-core",
+]
+
+[[package]]
+name = "xylo-npu-python"
+version = "0.1.0"
+dependencies = [
+ "pyo3",
+ "xylo-npu-aries",
+ "xylo-npu-core",
+ "xylo-npu-dxm1",
+]
 
 [[package]]
 name = "zmij"
