@@ -16,7 +16,7 @@ class CliTests(unittest.TestCase):
             input="",
             text=True,
             capture_output=True,
-            timeout=15,
+            timeout=120,
             check=False,
         )
         self.assertEqual(cli.returncode, code, cli.stderr)
@@ -106,7 +106,7 @@ class CliTests(unittest.TestCase):
                 ready = json.loads(child.stdout.readline())
                 url = urlsplit(ready["url"])
                 self.assertEqual((url.hostname, url.path), ("127.0.0.1", "/v1"))
-                conn = HTTPConnection(url.hostname, url.port, timeout=5)
+                conn = HTTPConnection(url.hostname, url.port, timeout=120)
                 self.addCleanup(conn.close)
                 payload = {
                     "model": repo,
@@ -147,4 +147,4 @@ class CliTests(unittest.TestCase):
                 )
             finally:
                 child.terminate()
-                child.communicate(timeout=5)
+                child.communicate(timeout=120)

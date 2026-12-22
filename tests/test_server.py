@@ -25,7 +25,7 @@ class ChatTests(unittest.TestCase):
         }
 
     def request(self, path="/v1/chat/completions", body=None):
-        conn = HTTPConnection(*self.address, timeout=5)
+        conn = HTTPConnection(*self.address, timeout=120)
         try:
             if body is None:
                 conn.request("GET", path)

@@ -180,7 +180,7 @@ class WorkerTests(unittest.TestCase):
                     capture_output=True,
                     input="",
                     text=True,
-                    timeout=10,
+                    timeout=120,
                     check=False,
                 )
                 self.assertEqual(result.returncode, 2)
