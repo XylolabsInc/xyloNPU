@@ -1,0 +1,28 @@
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-label="xyloNPU: one runtime, four NPU backends (DEEPX DX-M1, Mobilint ARIES, Tenstorrent Tensix, QCS6490 DragonWing)">
+  <rect x="0.5" y="0.5" width="1279" height="319" rx="12" fill="#f6f8fa" stroke="#d1d9e0"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
+    <text x="60" y="165" font-size="100" font-weight="700" letter-spacing="-2" fill="#1f2328">xylo<tspan fill="#0969da">NPU</tspan></text>
+    <text x="63" y="221" font-size="32" fill="#59636e">One runtime, four NPU backends</text>
+    <rect x="604" y="36" width="168" height="248" fill="#ffffff" stroke="#1f2328" stroke-width="2"/>
+    <text x="688" y="152" font-size="28" font-weight="700" text-anchor="middle" fill="#1f2328">Rust</text>
+    <text x="688" y="188" font-size="28" font-weight="700" text-anchor="middle" fill="#1f2328">scheduler</text>
+    <rect x="836" y="36" width="384" height="53" fill="#ffffff" stroke="#1f2328" stroke-width="2"/>
+    <text x="856" y="72.5" font-size="29" font-weight="700" fill="#1f2328">DEEPX DX-M1</text>
+    <path d="M784 62.5H824" stroke="#0969da" stroke-width="4"/>
+    <path d="M773 62.5l14 -8v16zM835 62.5l-14 -8v16z" fill="#0969da"/>
+    <rect x="836" y="101" width="384" height="53" fill="#ffffff" stroke="#1f2328" stroke-width="2"/>
+    <text x="856" y="137.5" font-size="29" font-weight="700" fill="#1f2328">Mobilint ARIES</text>
+    <path d="M784 127.5H824" stroke="#0969da" stroke-width="4"/>
+    <path d="M773 127.5l14 -8v16zM835 127.5l-14 -8v16z" fill="#0969da"/>
+    <rect x="836" y="166" width="384" height="53" fill="#ffffff" stroke="#1f2328" stroke-width="2"/>
+    <text x="856" y="202.5" font-size="29" font-weight="700" fill="#1f2328">Tenstorrent Tensix</text>
+    <path d="M784 192.5H824" stroke="#0969da" stroke-width="4"/>
+    <path d="M773 192.5l14 -8v16zM835 192.5l-14 -8v16z" fill="#0969da"/>
+    <rect x="836" y="231" width="384" height="53" fill="#ffffff" stroke="#1f2328" stroke-width="2"/>
+    <text x="856" y="267.5" font-size="29" font-weight="700" fill="#1f2328">QCS6490 DragonWing</text>
+    <path d="M784 257.5H824" stroke="#0969da" stroke-width="4"/>
+    <path d="M773 257.5l14 -8v16zM835 257.5l-14 -8v16z" fill="#0969da"/>
+  </g>
+</svg>

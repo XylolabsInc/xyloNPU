@@ -1,7 +1,26 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc. -->
 
-# xyloNPU
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg">
+    <img src="assets/hero-light.svg" alt="xyloNPU: one runtime, four NPU backends (DEEPX DX-M1, Mobilint ARIES, Tenstorrent Tensix, QCS6490 DragonWing)" width="100%">
+  </picture>
+</p>
+
+<h1 align="center">xyloNPU</h1>
+
+<p align="center">
+  <a href="https://github.com/XylolabsInc/xyloNPU/releases"><img src="https://img.shields.io/github/v/release/XylolabsInc/xyloNPU?color=0969da" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-555555" alt="Apache-2.0 license"></a>
+  <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.14%2B-555555" alt="Python 3.14 or newer"></a>
+  <a href="#quickstart-for-agents"><img src="https://img.shields.io/badge/Rust-1.85%2B-555555" alt="Rust 1.85 or newer"></a>
+  <br>
+  <a href="docs/backends.md#deepx-dx-m1"><img src="https://img.shields.io/badge/DEEPX%20DX--M1-0969da" alt="DEEPX DX-M1"></a>
+  <a href="docs/backends.md#mobilint-aries"><img src="https://img.shields.io/badge/Mobilint%20ARIES-0969da" alt="Mobilint ARIES"></a>
+  <a href="docs/backends.md#tenstorrent-tensix"><img src="https://img.shields.io/badge/Tenstorrent%20Tensix-0969da" alt="Tenstorrent Tensix"></a>
+  <a href="docs/backends.md#qcs6490-dragonwing"><img src="https://img.shields.io/badge/QCS6490%20DragonWing-0969da" alt="QCS6490 DragonWing"></a>
+</p>
 
 xyloNPU runs text generation from Hugging Face model exports, with backends for four NPU families. The end of the repo name picks the backend. Use it from the command line, from Python, or through a local OpenAI-style chat server.
 
