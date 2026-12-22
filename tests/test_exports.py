@@ -68,6 +68,8 @@ class ExportTests(unittest.TestCase):
             template.render([{"role": "user", "content": "é"}]),
             '<s><user>"é"<assistant>',
         )
+        with self.assertRaisesRegex(ValueError, "chat template"):
+            ChatTemplate("{% generation %}")
         try:
             leaked = ChatTemplate("{{ ''.__class__ }}").render([])
         except Exception:  # noqa: BLE001 - either refusal is acceptable

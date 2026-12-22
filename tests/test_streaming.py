@@ -164,6 +164,8 @@ class StreamTests(unittest.TestCase):
                 runtime.chat(REPO, MESSAGES)
             self.assertIs(caught.exception, error)
             self.assertEqual(self.log, [f"close {REPO}"])
+        with self.assertRaisesRegex(RuntimeError, "KeyError: 'x'"):
+            self.runtime([KeyError("x")]).chat(REPO, MESSAGES)
 
     def test_text_held_back_at_the_end_is_sent(self):
         class Cut(Stream):

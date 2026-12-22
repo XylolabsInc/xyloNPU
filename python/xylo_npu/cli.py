@@ -256,7 +256,9 @@ def diagnostic(error: Exception) -> dict:
 def _exit_on(*signals) -> None:
     """End through the normal clean-up, so a stopped process closes its card first."""
     for number in signals:
-        signal.signal(number, lambda n, _: sys.exit(128 + n))
+        # `nohup` starts us with SIGHUP ignored; keep that.
+        if signal.getsignal(number) is not signal.SIG_IGN:
+            signal.signal(number, lambda n, _: sys.exit(128 + n))
 
 
 def main() -> None:

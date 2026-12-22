@@ -4,7 +4,10 @@
 use std::cell::RefCell;
 
 use pyo3::{
-    exceptions::{PyRuntimeError, PyValueError},
+    exceptions::{
+        PyException, PyImportError, PyOSError, PyOverflowError, PyRuntimeError, PyTypeError,
+        PyValueError,
+    },
     prelude::*,
 };
 use xylo_npu_core::{
@@ -69,8 +72,25 @@ impl<'py> Adapter<'py> {
         })
     }
 
+    /// Callers handle the documented error types; any other `Exception` becomes a RuntimeError.
     fn to_python(&self, error: Error) -> PyErr {
-        self.raised.take().unwrap_or_else(|| to_python(error))
+        let Some(raised) = self.raised.take() else {
+            return to_python(error);
+        };
+        let py = self.session.py();
+        let known = !raised.is_instance_of::<PyException>(py)
+            || raised.is_instance_of::<PyValueError>(py)
+            || raised.is_instance_of::<PyTypeError>(py)
+            || raised.is_instance_of::<PyRuntimeError>(py)
+            || raised.is_instance_of::<PyOSError>(py)
+            || raised.is_instance_of::<PyOverflowError>(py)
+            || raised.is_instance_of::<PyImportError>(py);
+        if known {
+            return raised;
+        }
+        let wrapped = PyRuntimeError::new_err(raised.to_string());
+        wrapped.set_cause(py, Some(raised));
+        wrapped
     }
 
     fn call0<T>(&self, name: &str) -> Result<T>

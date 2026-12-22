@@ -38,7 +38,10 @@ class ChatTemplate:
         )
         env.globals["raise_exception"] = fail
         env.globals["strftime_now"] = lambda fmt: datetime.now().strftime(fmt)
-        self.template = env.from_string(source)
+        try:
+            self.template = env.from_string(source)
+        except TemplateError as error:
+            raise ValueError(f"chat template: {error}") from error
         self.bos, self.eos = bos, eos
 
     @classmethod

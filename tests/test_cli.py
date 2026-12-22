@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
 import json
+import signal
 import subprocess
 import unittest
 from http.client import HTTPConnection
@@ -148,3 +149,30 @@ class CliTests(unittest.TestCase):
             finally:
                 child.terminate()
                 child.communicate(timeout=120)
+
+    def test_stop_signals_end_an_idle_server_but_nohup_is_kept(self):
+        for number, prefix, code in (
+            (signal.SIGTERM, [], 143),
+            (signal.SIGHUP, [], 129),
+            (signal.SIGHUP, ["nohup"], None),
+        ):
+            with (
+                self.subTest(signal=number, prefix=prefix),
+                subprocess.Popen(
+                    [*prefix, "xylo-npu", "serve", "--mock", "--port", "0", "--json"],
+                    text=True,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                ) as child,
+            ):
+                try:
+                    json.loads(child.stdout.readline())
+                    child.send_signal(number)
+                    if code is None:
+                        with self.assertRaises(subprocess.TimeoutExpired):
+                            child.wait(1)
+                    else:
+                        self.assertEqual(child.wait(120), code)
+                finally:
+                    child.kill()
