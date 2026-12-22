@@ -231,6 +231,11 @@ class Runtime:
                     keep or bool(raised) or (loaded and isinstance(error, ValueError))
                 )
                 raise
+            except BaseException as error:
+                # A Rust panic is no `Exception`, but it must not end a server.
+                if type(error).__module__ == "pyo3_runtime":
+                    raise RuntimeError(f"native backend panicked: {error}") from error
+                raise
             finally:
                 if keep and self._keep and getattr(session, "reusable", False):
                     self._held = (repo, route, session)

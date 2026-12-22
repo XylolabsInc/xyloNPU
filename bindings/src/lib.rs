@@ -8,7 +8,6 @@ use pyo3::{
         PyException, PyImportError, PyOSError, PyOverflowError, PyRuntimeError, PyTypeError,
         PyValueError,
     },
-    panic::PanicException,
     prelude::*,
 };
 use xylo_npu_core::{
@@ -79,9 +78,8 @@ impl<'py> Adapter<'py> {
             return to_python(error);
         };
         let py = self.session.py();
-        // Ctrl-C and `sys.exit` are no `Exception`; neither is a Rust panic, which is a fault.
-        let known = !(raised.is_instance_of::<PyException>(py)
-            || raised.is_instance_of::<PanicException>(py))
+        // Ctrl-C and `sys.exit` are no `Exception`.
+        let known = !raised.is_instance_of::<PyException>(py)
             || raised.is_instance_of::<PyValueError>(py)
             || raised.is_instance_of::<PyTypeError>(py)
             || raised.is_instance_of::<PyRuntimeError>(py)

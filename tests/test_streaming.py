@@ -165,6 +165,10 @@ class StreamTests(unittest.TestCase):
             self.assertIs(caught.exception, error)
             self.assertEqual(self.log, [f"close {REPO}"])
             self.assertIsNone(runtime._held)
+        panic = type("PanicException", (BaseException,), {"__module__": "pyo3_runtime"})
+        with self.assertRaisesRegex(RuntimeError, "panicked: index"):
+            self.runtime([panic("index")], keep_loaded=True).chat(REPO, MESSAGES)
+        self.assertEqual(self.log, [f"close {REPO}"])
         with self.assertRaisesRegex(RuntimeError, "KeyError: 'x'"):
             self.runtime([KeyError("x")]).chat(REPO, MESSAGES)
 
