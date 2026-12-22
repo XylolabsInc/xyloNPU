@@ -4,8 +4,8 @@ version = 4
 
 [[package]]
 name = "aries-ext"
-version = "0.1.2"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.1.2#fe853e5323454b88612d968eebf1cc9ed380d2cf"
+version = "0.1.5"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.1.5#ce230fdc708a660461824b053659838ade7731b2"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
@@ -24,8 +24,8 @@ dependencies = [
 
 [[package]]
 name = "aries-ioctl"
-version = "0.1.2"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.1.2#fe853e5323454b88612d968eebf1cc9ed380d2cf"
+version = "0.1.5"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.1.5#ce230fdc708a660461824b053659838ade7731b2"
 dependencies = [
  "libc",
  "serde",
@@ -34,8 +34,8 @@ dependencies = [
 
 [[package]]
 name = "aries-mxq"
-version = "0.1.2"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.1.2#fe853e5323454b88612d968eebf1cc9ed380d2cf"
+version = "0.1.5"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.1.5#ce230fdc708a660461824b053659838ade7731b2"
 dependencies = [
  "memmap2",
  "serde",
@@ -46,8 +46,8 @@ dependencies = [
 
 [[package]]
 name = "aries-prof"
-version = "0.1.2"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.1.2#fe853e5323454b88612d968eebf1cc9ed380d2cf"
+version = "0.1.5"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.1.5#ce230fdc708a660461824b053659838ade7731b2"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
@@ -58,8 +58,8 @@ dependencies = [
 
 [[package]]
 name = "aries-rt"
-version = "0.1.2"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.1.2#fe853e5323454b88612d968eebf1cc9ed380d2cf"
+version = "0.1.5"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.1.5#ce230fdc708a660461824b053659838ade7731b2"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
@@ -68,6 +68,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "unicode-normalization-alignments",
 ]
 
 [[package]]
@@ -572,6 +573,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
+name = "smallvec"
+version = "1.16.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
+
+[[package]]
 name = "syn"
 version = "3.0.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -627,6 +634,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
+name = "unicode-normalization-alignments"
+version = "0.1.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "43f613e4fa046e69818dd287fdc4bc78175ff20331479dab6e1b0f98d57062de"
+dependencies = [
+ "smallvec",
+]
+
+[[package]]
 name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -634,7 +650,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "xylo-npu-aries"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aries-ext",
  "aries-mxq",
@@ -645,11 +661,11 @@ dependencies = [
 
 [[package]]
 name = "xylo-npu-core"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "xylo-npu-dxm1"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "dx-llm",
  "dx-pack",
@@ -659,7 +675,7 @@ dependencies = [
 
 [[package]]
 name = "xylo-npu-python"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "pyo3",
  "xylo-npu-aries",
