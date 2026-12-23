@@ -3,7 +3,7 @@
 
 # AGENTS.md
 
-For working on the code. To install and try xyloNPU, follow the [quickstart](README.md#quickstart-for-agents).
+For working on the code. To install and try xyloNPU, follow the [quickstart](README.md#quickstart).
 
 ## Repository map
 

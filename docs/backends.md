@@ -41,7 +41,7 @@ Suffix `-Tenstorrent-Tensix`. xyloNPU starts a [tensix-runner](https://github.co
 
 `-tt-model` bundles, including `-Strata-tt-model`, also resolve to this backend. `doctor` compares `bundle_config.json`, `tt_kernel_manifest.json` and `MANIFEST` with each other. The weights are a separate download, and no bundle has run on a card.
 
-`--tensix` takes the worker's settings as one quoted string; the [README](../README.md#quickstart-for-agents) has a full command. The weights directory, `--python`, `--stop` and `--budget` are required.
+`--tensix` takes the worker's settings as one quoted string; the [agent quickstart](agent-quickstart.md) has a full command. The weights directory, `--python`, `--stop` and `--budget` are required.
 
 | Argument | Meaning |
 | --- | --- |
