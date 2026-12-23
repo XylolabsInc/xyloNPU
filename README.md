@@ -14,7 +14,7 @@
   <a href="https://github.com/XylolabsInc/xyloNPU/releases"><img src="https://img.shields.io/github/v/release/XylolabsInc/xyloNPU?color=0969da" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-555555" alt="Apache-2.0 license"></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.14%2B-555555" alt="Python 3.14 or newer"></a>
-  <a href="#quickstart"><img src="https://img.shields.io/badge/Rust-1.85%2B-555555" alt="Rust 1.85 or newer"></a>
+  <a href="#quickstart-for-humans"><img src="https://img.shields.io/badge/Rust-1.85%2B-555555" alt="Rust 1.85 or newer"></a>
   <br>
   <a href="docs/backends.md#deepx-dx-m1"><img src="https://img.shields.io/badge/DEEPX%20DX--M1-0969da" alt="DEEPX DX-M1"></a>
   <a href="docs/backends.md#mobilint-aries"><img src="https://img.shields.io/badge/Mobilint%20ARIES-0969da" alt="Mobilint ARIES"></a>
@@ -35,16 +35,28 @@ Whole models run on Mobilint MLA100, DEEPX DX-M1 and Tenstorrent cards, one card
 
 `-tt-model` bundles also go to the Tensix backend. xyloNPU can check their metadata, but none has run on a card.
 
-Mock mode prints a scripted reply, so you can try it with no device and no model download. You need uv, Rust 1.85 or newer and a C compiler:
+## Quickstart for humans
+
+These steps are for Ubuntu or Debian on x86-64, with a CPU that has AVX2 and FMA. They install a C compiler, Rust, [uv](https://docs.astral.sh/uv/) and xyloNPU, then send one prompt in mock mode, which prints a scripted reply. You need no card and no model:
 
 ```sh
+sudo apt install -y build-essential curl git
+curl -sSf https://sh.rustup.rs | sh -s -- -y
+. "$HOME/.cargo/env"
+curl -LsSf https://astral.sh/uv/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+
 git clone --branch v0.2.0 --depth 1 https://github.com/XylolabsInc/xyloNPU.git && cd xyloNPU
 uv venv --python 3.14 && . .venv/bin/activate
 uv pip install .
-xylo-npu run fixture/tiny-DEEPX "Hello" --mock     # mock dx-m1
+xylo-npu run fixture/tiny-DEEPX "Hello" --mock
 ```
 
-With an MLA100 and its [driver](https://github.com/XylolabsInc/aries-open-driver), rebuild with the ARIES backend, download a model and run it. For a DX-M1, use `dxm1`, its [driver](https://github.com/XylolabsInc/dx-open-driver) and `Xylolabs/Qwen3-0.6B-DEEPX`. Both backends need Rust 1.100 or newer.
+```text
+mock dx-m1
+```
+
+With an MLA100 and its [driver](https://github.com/XylolabsInc/aries-open-driver), rebuild with the ARIES backend, download a model and run it. For a DX-M1, build with `--features dxm1`, install its [driver](https://github.com/XylolabsInc/dx-open-driver) and use `Xylolabs/Qwen3-0.6B-DEEPX`. Both backends need Rust 1.100 or newer.
 
 ```sh
 MATURIN_PEP517_ARGS="--features aries" uv pip install --reinstall-package xylo-npu '.[exports]'
@@ -53,16 +65,21 @@ xylo-npu run Xylolabs/Qwen3-1.7B-Mobilint-ARIES "Hello"
 xylo-npu serve --model Xylolabs/Qwen3-1.7B-Mobilint-ARIES
 ```
 
-`serve` answers OpenAI-style chat requests on `http://127.0.0.1:8000/v1`, with streaming, and keeps the model loaded between them.
+`serve` answers OpenAI-style chat requests on `http://127.0.0.1:8000/v1`, with streaming, and keeps the model loaded between requests. [Usage](docs/usage.md) covers the server, downloaded exports and JSON output; [Backends](docs/backends.md) covers what each chip supports.
 
-## Quickstart
+## Quickstart for agents
 
-Run the four commands at the top of this page. `uv pip install .` compiles the Rust core, and the last command goes through the same CLI, backend lookup and scheduler as a real run. From there:
+Start Claude Code, Codex or another coding agent in an empty folder and paste this:
 
-- [Usage](docs/usage.md): the chat server, downloaded exports, JSON output and exit codes
-- [Backends](docs/backends.md): what each chip supports, the ARIES simulator, Tensix options, writing a plugin
+```text
+Set up https://github.com/XylolabsInc/xyloNPU for me.
+Read README.md, AGENTS.md and docs/agent-quickstart.md there first, then follow
+docs/agent-quickstart.md. Show me the real output of the smoke test. It should end with:
+mock dx-m1
+Ask me before you use sudo, install a driver or open a card.
+```
 
-[docs/agent-quickstart.md](docs/agent-quickstart.md) has a prompt for coding agents, the host checks and the common failures.
+[docs/agent-quickstart.md](docs/agent-quickstart.md) has the host checks, install steps with fixed versions and fixes for common errors.
 
 ## Hardware checks
 
