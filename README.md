@@ -45,7 +45,7 @@ curl -sSf https://sh.rustup.rs | sh -s -- -y
 curl -LsSf https://astral.sh/uv/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
 
-git clone --branch v0.2.0 --depth 1 https://github.com/XylolabsInc/xyloNPU.git && cd xyloNPU
+git clone --branch v0.2.1 --depth 1 https://github.com/XylolabsInc/xyloNPU.git && cd xyloNPU
 uv venv --python 3.14 && . .venv/bin/activate
 uv pip install .
 xylo-npu run fixture/tiny-DEEPX "Hello" --mock
