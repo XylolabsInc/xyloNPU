@@ -7,7 +7,7 @@ build-backend = "maturin"
 
 [project]
 name = "xylo-npu"
-version = "0.2.1"
+version = "0.2.2"
 description = "LLM runtime with backends for Tensix, ARIES, DX-M1 and QCS6490 NPUs"
 requires-python = ">=3.14"
 license = "Apache-2.0"
