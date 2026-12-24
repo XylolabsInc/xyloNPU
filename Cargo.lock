@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "aries-ext"
 version = "0.2.1"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.2.1#c617de5c68eef08eb806728515907770e31f7d84"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.2.1#9c200f2d6222c41c9d509833f1d71217ab92e2d0"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
@@ -25,7 +25,7 @@ dependencies = [
 [[package]]
 name = "aries-ioctl"
 version = "0.2.1"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.2.1#c617de5c68eef08eb806728515907770e31f7d84"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.2.1#9c200f2d6222c41c9d509833f1d71217ab92e2d0"
 dependencies = [
  "libc",
  "serde",
@@ -35,7 +35,7 @@ dependencies = [
 [[package]]
 name = "aries-mxq"
 version = "0.2.1"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.2.1#c617de5c68eef08eb806728515907770e31f7d84"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.2.1#9c200f2d6222c41c9d509833f1d71217ab92e2d0"
 dependencies = [
  "memmap2",
  "serde",
@@ -47,7 +47,7 @@ dependencies = [
 [[package]]
 name = "aries-prof"
 version = "0.2.1"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.2.1#c617de5c68eef08eb806728515907770e31f7d84"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.2.1#9c200f2d6222c41c9d509833f1d71217ab92e2d0"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
@@ -59,7 +59,7 @@ dependencies = [
 [[package]]
 name = "aries-rt"
 version = "0.2.1"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.2.1#c617de5c68eef08eb806728515907770e31f7d84"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.2.1#9c200f2d6222c41c9d509833f1d71217ab92e2d0"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
@@ -214,7 +214,7 @@ dependencies = [
 [[package]]
 name = "dx-llm"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.4.0#37163f8dae8dc22ee61b6ea0ab7d1c0d681cbed7"
+source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.4.0#dcfefccb2b093a4b6d4a24c3f90ca37c5db51e1f"
 dependencies = [
  "bytemuck",
  "dx-pack",
@@ -229,7 +229,7 @@ dependencies = [
 [[package]]
 name = "dx-pack"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.4.0#37163f8dae8dc22ee61b6ea0ab7d1c0d681cbed7"
+source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.4.0#dcfefccb2b093a4b6d4a24c3f90ca37c5db51e1f"
 dependencies = [
  "bytemuck",
  "crc32fast",
@@ -246,7 +246,7 @@ dependencies = [
 [[package]]
 name = "dx-profiler"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.4.0#37163f8dae8dc22ee61b6ea0ab7d1c0d681cbed7"
+source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.4.0#dcfefccb2b093a4b6d4a24c3f90ca37c5db51e1f"
 dependencies = [
  "dxnn",
  "serde",
@@ -256,7 +256,7 @@ dependencies = [
 [[package]]
 name = "dx-rt"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.4.0#37163f8dae8dc22ee61b6ea0ab7d1c0d681cbed7"
+source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.4.0#dcfefccb2b093a4b6d4a24c3f90ca37c5db51e1f"
 dependencies = [
  "bytemuck",
  "dx-uapi",
@@ -267,7 +267,7 @@ dependencies = [
 [[package]]
 name = "dx-uapi"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.4.0#37163f8dae8dc22ee61b6ea0ab7d1c0d681cbed7"
+source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.4.0#dcfefccb2b093a4b6d4a24c3f90ca37c5db51e1f"
 dependencies = [
  "libc",
 ]
@@ -275,7 +275,7 @@ dependencies = [
 [[package]]
 name = "dxnn"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.4.0#37163f8dae8dc22ee61b6ea0ab7d1c0d681cbed7"
+source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.4.0#dcfefccb2b093a4b6d4a24c3f90ca37c5db51e1f"
 dependencies = [
  "bytemuck",
 ]
