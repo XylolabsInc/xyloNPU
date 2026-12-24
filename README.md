@@ -28,11 +28,11 @@ Whole models run on Mobilint ARIES (the MLA100 card), DEEPX DX-M1 and Tenstorren
 
 ## Quickstart with agents
 
-```sh
-claude "Set up https://github.com/XylolabsInc/xyloNPU by following its docs/agent-quickstart.md"
-```
+Give your coding agent this prompt:
 
-Codex and other coding agents take the same text.
+```text
+Set up https://github.com/XylolabsInc/xyloNPU by following its docs/agent-quickstart.md
+```
 
 ## Slowstart for humans
 
