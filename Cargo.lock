@@ -3,9 +3,15 @@
 version = 4
 
 [[package]]
+name = "adler2"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
+
+[[package]]
 name = "aries-ext"
-version = "0.2.1"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.2.1#9c200f2d6222c41c9d509833f1d71217ab92e2d0"
+version = "0.5.0"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.5.0#055eaf767205cfff1b3722dcb29aeff48c480217"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
@@ -13,6 +19,7 @@ dependencies = [
  "aries-rt",
  "crc32fast",
  "libc",
+ "libm",
  "lz4_flex",
  "memmap2",
  "serde",
@@ -24,8 +31,8 @@ dependencies = [
 
 [[package]]
 name = "aries-ioctl"
-version = "0.2.1"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.2.1#9c200f2d6222c41c9d509833f1d71217ab92e2d0"
+version = "0.5.0"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.5.0#055eaf767205cfff1b3722dcb29aeff48c480217"
 dependencies = [
  "libc",
  "serde",
@@ -34,8 +41,8 @@ dependencies = [
 
 [[package]]
 name = "aries-mxq"
-version = "0.2.1"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.2.1#9c200f2d6222c41c9d509833f1d71217ab92e2d0"
+version = "0.5.0"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.5.0#055eaf767205cfff1b3722dcb29aeff48c480217"
 dependencies = [
  "memmap2",
  "serde",
@@ -46,8 +53,8 @@ dependencies = [
 
 [[package]]
 name = "aries-prof"
-version = "0.2.1"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.2.1#9c200f2d6222c41c9d509833f1d71217ab92e2d0"
+version = "0.5.0"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.5.0#055eaf767205cfff1b3722dcb29aeff48c480217"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
@@ -58,18 +65,26 @@ dependencies = [
 
 [[package]]
 name = "aries-rt"
-version = "0.2.1"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.2.1#9c200f2d6222c41c9d509833f1d71217ab92e2d0"
+version = "0.5.0"
+source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.5.0#055eaf767205cfff1b3722dcb29aeff48c480217"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
  "aries-prof",
  "memmap2",
+ "png",
  "serde",
  "serde_json",
  "thiserror",
  "unicode-normalization-alignments",
+ "zune-jpeg",
 ]
+
+[[package]]
+name = "bitflags"
+version = "2.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
 name = "block-buffer"
@@ -287,10 +302,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
+name = "fdeflate"
+version = "0.3.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1e6853b52649d4ac5c0bd02320cddc5ba956bdb407c4b75a2c6b75bf51500f8c"
+dependencies = [
+ "simd-adler32",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
+
+[[package]]
+name = "flate2"
+version = "1.1.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4"
+dependencies = [
+ "crc32fast",
+ "miniz_oxide 0.9.1",
+ "zlib-rs",
+]
 
 [[package]]
 name = "generic-array"
@@ -351,6 +386,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
+name = "libm"
+version = "0.2.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
+
+[[package]]
 name = "lz4_flex"
 version = "0.14.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -375,6 +416,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "miniz_oxide"
+version = "0.8.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316"
+dependencies = [
+ "adler2",
+ "simd-adler32",
+]
+
+[[package]]
+name = "miniz_oxide"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
+dependencies = [
+ "adler2",
+ "simd-adler32",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -385,6 +446,19 @@ name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
+
+[[package]]
+name = "png"
+version = "0.18.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "60769b8b31b2a9f263dae2776c37b1b28ae246943cf719eb6946a1db05128a61"
+dependencies = [
+ "bitflags",
+ "crc32fast",
+ "fdeflate",
+ "flate2",
+ "miniz_oxide 0.8.9",
+]
 
 [[package]]
 name = "portable-atomic"
@@ -574,6 +648,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
+name = "simd-adler32"
+version = "0.3.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
+
+[[package]]
 name = "smallvec"
 version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -685,6 +765,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "zlib-rs"
+version = "0.6.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14"
+
+[[package]]
 name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -716,4 +802,19 @@ checksum = "c3f4089cda6dda4dc43c43dd9f8964140064fd2f752f3da46c3a483c3c175160"
 dependencies = [
  "cc",
  "pkg-config",
+]
+
+[[package]]
+name = "zune-core"
+version = "0.5.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7a0c9618cb48dd637f299644aee840956c4e0a4c758e53740bed4f0a780c595a"
+
+[[package]]
+name = "zune-jpeg"
+version = "0.5.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e39092388c778273591853da532df6a144145767ed5e4f7ab7c909e1bd59ca15"
+dependencies = [
+ "zune-core",
 ]
