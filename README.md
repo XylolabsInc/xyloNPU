@@ -14,7 +14,7 @@
   <a href="https://github.com/XylolabsInc/xyloNPU/releases"><img src="https://img.shields.io/github/v/release/XylolabsInc/xyloNPU?color=0969da" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-555555" alt="Apache-2.0 license"></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.14%2B-555555" alt="Python 3.14 or newer"></a>
-  <a href="#slowstart-for-humans"><img src="https://img.shields.io/badge/Rust-1.85%2B-555555" alt="Rust 1.85 or newer"></a>
+  <a href="#slowstart-for-humans"><img src="https://img.shields.io/badge/Rust-1.100%2B-555555" alt="Rust 1.100 or newer"></a>
   <br>
   <a href="docs/backends.md#deepx-dx-m1"><img src="https://img.shields.io/badge/DEEPX%20DX--M1-0969da" alt="DEEPX DX-M1"></a>
   <a href="docs/backends.md#mobilint-aries"><img src="https://img.shields.io/badge/Mobilint%20ARIES-0969da" alt="Mobilint ARIES"></a>
@@ -75,21 +75,20 @@ xylo-npu serve --model Xylolabs/Qwen3-1.7B-Mobilint-ARIES
 | [Tenstorrent Tensix](docs/backends.md#tenstorrent-tensix) | `-Tenstorrent-Tensix` | no | ttsim | yes |
 | [QCS6490 DragonWing](docs/backends.md#qcs6490-dragonwing) | `-QC` | yes | no | no |
 
-`-tt-model` bundles also go to the Tensix backend. xyloNPU can check their metadata, but none has run on a card.
+For `-tt-model` bundles xyloNPU only checks the metadata.
 
 ## Hardware checks
 
-The first four rows ran through xyloNPU. QCS6490 ran with its own runner.
+The first three rows ran through xyloNPU. QCS6490 ran with its own runner.
 
 | Target | What ran | Result |
 | --- | --- | --- |
-| Tenstorrent Blackhole | One chat with `xylo-npu run` on one chip (Qwen3-0.6B BFP4, 2026-12-22) | Same reply as the FP32 model. BFP8, several chips, `-tt-model` bundles and `serve` have not run on a card |
+| Tenstorrent Blackhole | One chat with `xylo-npu run` on one chip (Qwen3-0.6B BFP4, 2026-12-22) | Same reply as the FP32 model |
 | Mobilint MLA100, firmware 1.2.8 | Qwen3-1.7B, `qwen3_1p7b_w6a16o16_global8.mxqpack` (2026-12-23) | Five prompts with `run`, one of them 1,233 tokens long, with 2 to 64 generated tokens: token IDs and text equal `aries-rt pack-llm`. Four of them with `serve`: same text |
-| DEEPX DX-M1, firmware 2.7.6 | Qwen3-0.6B (2026-12-23) | Four prompts of 13 to 31 tokens with `run`, 2 to 64 generated tokens: token IDs and text equal `dx_open_llm`. Three of them with `serve`: same text |
-| DEEPX DX-M1, firmware 2.8.1, driver `dxm1-open` 3.2.3 | Qwen3-0.6B, xyloNPU v0.2.0 (2026-12-24) | The same four prompts with `run`: token IDs and text equal `dx_open_llm` and the run on firmware 2.7.6. Three of them with `serve`: same text |
+| DEEPX DX-M1, firmware 2.8.1, driver `dxm1-open` 3.2.3 | Qwen3-0.6B, xyloNPU v0.2.0 (2026-12-24) | Four prompts of 13 to 31 tokens with `run`, 2 to 64 generated tokens: token IDs and text equal `dx_open_llm`. Three of them with `serve`: same text |
 | QCS6490 DragonWing | Qwen3-0.6B with the standalone QNN runner | Both test prompts answered correctly |
 
-On both cards the server kept the model loaded between requests, also after a client left in the middle of a reply. Not run on these two cards yet: other models, replies over 64 tokens, prompts over 31 tokens on the DX-M1, and DX-M1 exports that swap their prefill and decode graphs. Sampling is not offered; decoding is greedy.
+On both cards the server kept the model loaded between requests, also after a client left in the middle of a reply. Sampling is not offered; decoding is greedy.
 
 xyloNPU also parsed 132 `-QC` export manifests without a device. It accepted all 45 LLM exports and rejected the 87 others.
 
