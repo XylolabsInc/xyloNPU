@@ -271,7 +271,12 @@ class Runtime:
             self._held = None
             session.close()
         route, local, _ = self._route(repo)
-        return route, self._plugins[route.backend].session(repo, route.device, local)
+        session = self._plugins[route.backend].session(repo, route.device, local)
+        if self._keep and getattr(session, "reusable", False):
+            prepare_to_keep = getattr(session, "prepare_to_keep", None)
+            if callable(prepare_to_keep):
+                prepare_to_keep()
+        return route, session
 
     def close(self) -> None:
         """Release a model kept by `keep_loaded`."""

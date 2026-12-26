@@ -7,6 +7,31 @@ pub(crate) enum Phase {
     Decode,
 }
 
+pub(crate) fn cache_index(
+    context: usize,
+    cache_block: usize,
+    prefill: usize,
+    phase: Phase,
+    pos: usize,
+    valid: usize,
+) -> Option<usize> {
+    let width = if phase == Phase::Prefill { prefill } else { 1 };
+    if valid == 0 || valid > width || pos.checked_add(valid)? > context {
+        return None;
+    }
+    if phase == Phase::Prefill
+        && (!pos.is_multiple_of(prefill) || pos % cache_block + width > cache_block)
+    {
+        return None;
+    }
+    Some(pos / cache_block)
+}
+
+pub(crate) fn next_decode_window(cache_block: usize, pos: usize, end: usize) -> Option<usize> {
+    let next = pos / cache_block + 1;
+    (pos % cache_block > 3 * cache_block / 4 && next * cache_block < end).then_some(next)
+}
+
 pub(crate) fn fits_context(context: usize, prompt: usize, max_new: u32) -> bool {
     prompt > 0 && prompt <= context && max_new > 0 && max_new as usize - 1 <= context - prompt
 }
@@ -95,5 +120,49 @@ mod tests {
         assert!(!fits_context(context, context + 1, 1));
         assert!(!fits_context(context, context, 0));
         assert!(!fits_context(context, 0, 1));
+    }
+
+    #[test]
+    fn segmented_dispatch_covers_every_border_and_the_padded_end() {
+        for (context, block, prefill) in [(4096, 512, 64), (32, 8, 4)] {
+            let index = |phase, pos, valid| cache_index(context, block, prefill, phase, pos, valid);
+            for position in 0..context {
+                assert_eq!(index(Phase::Decode, position, 1), Some(position / block));
+                for valid in 1..=prefill {
+                    assert_eq!(
+                        index(Phase::Prefill, position, valid),
+                        position.is_multiple_of(prefill).then_some(position / block)
+                    );
+                }
+            }
+            assert_eq!(index(Phase::Decode, context, 1), None);
+            assert_eq!(index(Phase::Decode, block - 1, 2), None);
+            assert_eq!(index(Phase::Prefill, block - prefill, 0), None);
+            assert_eq!(index(Phase::Prefill, block - prefill, prefill + 1), None);
+            assert_eq!(index(Phase::Prefill, context, 1), None);
+            assert_eq!(index(Phase::Decode, usize::MAX, 1), None);
+        }
+    }
+
+    #[test]
+    fn lookahead_starts_after_three_quarters_and_respects_the_decode_limit() {
+        for cache_block in [8, 512] {
+            for index in 0..4 {
+                let threshold = index * cache_block + 3 * cache_block / 4;
+                let boundary = (index + 1) * cache_block;
+                assert_eq!(
+                    next_decode_window(cache_block, threshold, boundary + 1),
+                    None
+                );
+                assert_eq!(
+                    next_decode_window(cache_block, threshold + 1, boundary),
+                    None
+                );
+                assert_eq!(
+                    next_decode_window(cache_block, threshold + 1, boundary + 1),
+                    Some(index + 1)
+                );
+            }
+        }
     }
 }

@@ -15,8 +15,8 @@ use std::{
 };
 
 use block2::RcBlock;
-use limits::{MAX_ACCOUNTED_BYTES, MAX_DIMENSION, MAX_PARTS};
-use model::{PartLayout, PartModels, predict};
+use limits::{MAX_ACCOUNTED_BYTES, MAX_DIMENSION, MAX_FEATURES, MAX_PARTS};
+use model::{CacheWindows, LoadQueue, LoadWait, PartLayout, PartModels, predict};
 use objc2::{
     ClassType,
     rc::{Retained, autoreleasepool},
@@ -24,7 +24,7 @@ use objc2::{
 };
 use objc2_core_ml::{MLModel, MLNeuralEngineComputeDevice};
 use objc2_foundation::{NSError, NSOperatingSystemVersion, NSProcessInfo, NSString, NSURL};
-use prompt::{Phase, calls, fits_context};
+use prompt::{Phase, cache_index, calls, fits_context, next_decode_window};
 use xylo_npu_core::{Backend, Budget, Device, Error, Placement, Prompt, Result, Sink, Token};
 
 pub use plan::ComputePlan;
@@ -90,6 +90,15 @@ impl From<Error> for LoadError {
     }
 }
 
+impl LoadError {
+    fn into_backend(self) -> Error {
+        match self {
+            Self::Compiled { message, .. } => Error::Backend(message),
+            Self::Other(error) => error,
+        }
+    }
+}
+
 /// Core ML returns a temporary `.mlmodelc` directory. The caller must move it to keep it.
 pub fn compile_package(path: &Path) -> Result<PathBuf> {
     require_core_ml()?;
@@ -135,6 +144,14 @@ pub struct FunctionSpec {
     pub outputs: Option<Vec<TensorSpec>>,
 }
 
+pub type FunctionPair = (FunctionSpec, FunctionSpec);
+
+struct BlockCache {
+    width: usize,
+    windows: Vec<Vec<FunctionPair>>,
+    state_factories: Vec<bool>,
+}
+
 /// A model may stay loaded between replies. Its `MLState`s belong to individual replies.
 pub struct Ane {
     parts: Vec<Part>,
@@ -142,8 +159,11 @@ pub struct Ane {
     block: usize,
     budget: Budget,
     inputs: InputPolicy,
+    cache: Option<BlockCache>,
     models: Vec<PartModels>,
     vocab: usize,
+    ahead: Option<LoadQueue>,
+    queued: bool,
 }
 
 impl Ane {
@@ -188,9 +208,86 @@ impl Ane {
             block,
             budget,
             inputs,
+            cache: None,
             models: Vec::new(),
             vocab: 0,
+            ahead: None,
+            queued: false,
         })
+    }
+
+    pub fn with_block_cache(
+        mut self,
+        cache_block: usize,
+        windows: Vec<Vec<FunctionPair>>,
+        state_factories: Vec<bool>,
+    ) -> Result<Self> {
+        let blocks = self.context.checked_div(cache_block).unwrap_or(0);
+        if !(1..=MAX_FEATURES).contains(&blocks)
+            || !cache_block.is_multiple_of(self.block)
+            || !self.inputs.partial_prefill()
+            || !self.context.is_multiple_of(cache_block)
+            || windows.len() != self.parts.len()
+            || state_factories.len() != self.parts.len()
+        {
+            return Err(Error::Invalid(
+                "invalid Core ML cache block configuration".into(),
+            ));
+        }
+        for (index, (part, short)) in self.parts.iter().zip(&windows).enumerate() {
+            let head = index + 1 == self.parts.len();
+            let invalid =
+                || Error::Invalid(format!("invalid Core ML cache functions in part {index}"));
+            if part.state == head
+                || (head && state_factories[index])
+                || short.len() != if head { 0 } else { blocks - 1 }
+            {
+                return Err(invalid());
+            }
+            if head {
+                continue;
+            }
+            let full = std::iter::once((&part.prefill, &part.decode));
+            for (index, (prefill, decode)) in
+                short.iter().map(|(p, d)| (p, d)).chain(full).enumerate()
+            {
+                let width = (index + 1) * cache_block;
+                if prefill.name != format!("prefill_{width}")
+                    || decode.name != format!("decode_{width}")
+                {
+                    return Err(invalid());
+                }
+            }
+        }
+        self.cache = Some(BlockCache {
+            width: cache_block,
+            windows,
+            state_factories,
+        });
+        Ok(self)
+    }
+
+    /// Load the other cache windows in the background, one function after the
+    /// other, once the first reply has its first token.
+    pub fn prepare_ahead(&mut self) {
+        self.ahead.get_or_insert_with(LoadQueue::default);
+    }
+
+    fn queue_windows(&mut self, current: usize) {
+        let (Some(queue), Some(cache), false) = (&self.ahead, &self.cache, self.queued) else {
+            return;
+        };
+        let blocks = self.context / cache.width;
+        // A long reply needs the next decode function first. The prefill
+        // functions follow for later prompts.
+        for phase in [Phase::Decode, Phase::Prefill] {
+            for index in (current..blocks).chain(0..current) {
+                for part in &mut self.models {
+                    part.enqueue(phase, index, queue);
+                }
+            }
+        }
+        self.queued = queue.run();
     }
 
     pub fn context(&self) -> usize {
@@ -198,7 +295,46 @@ impl Ane {
     }
 
     pub fn plans(&self) -> impl Iterator<Item = (&ComputePlan, &ComputePlan)> {
-        self.models.iter().map(PartModels::plans)
+        self.models.iter().filter_map(PartModels::plans)
+    }
+
+    pub fn loaded_plans(&self) -> impl Iterator<Item = (usize, &'static str, &ComputePlan)> {
+        self.models.iter().enumerate().flat_map(|(index, part)| {
+            part.loaded_plans()
+                .map(move |(phase, plan)| (index, phase, plan))
+        })
+    }
+
+    fn call_cache_index(&self, phase: Phase, pos: usize, valid: usize) -> Result<usize> {
+        let Some(cache) = &self.cache else {
+            return Ok(0);
+        };
+        cache_index(self.context, cache.width, self.block, phase, pos, valid).ok_or_else(|| {
+            Error::Invalid(format!(
+                "invalid Core ML {phase:?} at slot {pos} with {valid} valid rows"
+            ))
+        })
+    }
+
+    fn predict(
+        &mut self,
+        phase: Phase,
+        tokens: &[Token],
+        pos: usize,
+        wait: &mut LoadWait<'_>,
+    ) -> Result<Option<Token>> {
+        let index = self.call_cache_index(phase, pos, tokens.len())?;
+        let token = predict(
+            &mut self.models,
+            phase,
+            tokens,
+            pos,
+            &self.inputs,
+            index,
+            wait,
+        )?;
+        wait.reset();
+        Ok(token)
     }
 
     pub fn load(&mut self, repo: &str) -> LoadResult<()> {
@@ -217,6 +353,11 @@ impl Ane {
                             &self.inputs,
                             index == 0,
                             index + 1 == self.parts.len(),
+                            self.cache.as_ref().map(|cache| CacheWindows {
+                                width: cache.width,
+                                short: &cache.windows[index],
+                                state_factory: cache.state_factories[index],
+                            }),
                         )
                     })
                     .collect::<LoadResult<_>>()?;
@@ -236,7 +377,8 @@ impl Ane {
                 let models = layouts
                     .into_iter()
                     .zip(&self.parts)
-                    .map(|(layout, part)| layout.allocate(&part.compiled))
+                    .enumerate()
+                    .map(|(index, (layout, part))| layout.allocate(&part.compiled, index))
                     .collect::<LoadResult<_>>()?;
                 self.models = models;
                 self.vocab = vocab;
@@ -248,6 +390,10 @@ impl Ane {
     }
 
     pub fn close(&mut self) {
+        if let Some(queue) = &mut self.ahead {
+            std::mem::take(queue).clear();
+        }
+        self.queued = false;
         // Drain model releases while every part's input providers, output providers,
         // state and backing arrays are still alive.
         autoreleasepool(|_| {
@@ -297,13 +443,23 @@ impl Backend for Ane {
     }
 
     fn load_artifact(&mut self, repo: &str) -> Result<()> {
-        self.load(repo).map_err(|error| match error {
-            LoadError::Compiled { message, .. } => Error::Backend(message),
-            LoadError::Other(error) => error,
-        })
+        self.load(repo).map_err(LoadError::into_backend)
     }
 
     fn generate(&mut self, prompt: &Prompt, max_new: u32, emit: Sink<'_>) -> Result<Vec<Token>> {
+        self.generate_with_load_check(prompt, max_new, emit, &|| Ok(()))
+    }
+}
+
+impl Ane {
+    /// Generate a reply and check for interruption while waiting for a required function.
+    pub fn generate_with_load_check(
+        &mut self,
+        prompt: &Prompt,
+        max_new: u32,
+        emit: Sink<'_>,
+        check: &dyn Fn() -> Result<()>,
+    ) -> Result<Vec<Token>> {
         let tokens = prompt.tokens.as_slice();
         if !fits_context(self.context, tokens.len(), max_new) {
             return Err(Error::Invalid("request exceeds ane context".into()));
@@ -321,12 +477,32 @@ impl Backend for Ane {
                 self.vocab
             )));
         }
+        // Release the previous block cache before allocating the new reply's state.
+        // The functions keep their prediction providers and backing arrays.
         autoreleasepool(|_| {
-            let states: Vec<_> = self.models.iter().map(PartModels::new_state).collect();
+            for part in &mut self.models {
+                part.clear_state();
+            }
+        });
+        let mut wait = LoadWait::new(check);
+        let result = autoreleasepool(|_| {
+            let decode_end = tokens.len() + max_new as usize - 1;
+            if let Some(cache) = &self.cache {
+                for part in &mut self.models {
+                    part.prefetch_state();
+                    part.prefetch(Phase::Prefill, 0);
+                    if tokens.len() < decode_end {
+                        part.prefetch(Phase::Decode, tokens.len() / cache.width);
+                    }
+                }
+            }
+            for part in &mut self.models {
+                part.new_state(&mut wait).map_err(LoadError::into_backend)?;
+            }
             let partial = self.inputs.partial_prefill();
             let mut token = None;
             for (phase, chunk, pos) in calls(tokens, self.block, partial) {
-                token = predict(&mut self.models, &states, phase, chunk, pos, &self.inputs)?;
+                token = self.predict(phase, chunk, pos, &mut wait)?;
                 if token.is_none() && (partial || phase == Phase::Decode) {
                     return Err(Error::Backend(format!(
                         "Core ML {phase:?} returned no token"
@@ -336,30 +512,45 @@ impl Backend for Ane {
             let mut token =
                 token.ok_or_else(|| Error::Backend("Core ML returned no prompt token".into()))?;
             let mut pos = tokens.len();
-            let mut decode_one = |id| {
-                let token = predict(
-                    &mut self.models,
-                    &states,
-                    Phase::Decode,
-                    &[id],
-                    pos,
-                    &self.inputs,
-                )?;
-                pos += 1;
-                token.ok_or_else(|| Error::Backend("Core ML decode returned no token".into()))
-            };
+            if let Some(cache) = &self.cache {
+                self.queue_windows((pos - 1) / cache.width);
+            }
+            let mut prefetched = None;
             let mut ids = Vec::with_capacity(max_new as usize);
             for step in 1..=max_new {
                 ids.push(token);
                 if prompt.stops.contains(&token) {
                     break;
                 }
+                if step < max_new
+                    && let Some(next) = self
+                        .cache
+                        .as_ref()
+                        .and_then(|cache| next_decode_window(cache.width, pos, decode_end))
+                    && prefetched != Some(next)
+                {
+                    for part in &mut self.models {
+                        part.prefetch(Phase::Decode, next);
+                    }
+                    prefetched = Some(next);
+                }
                 emit(token)?;
                 if step < max_new {
-                    token = decode_one(token)?;
+                    token = self
+                        .predict(Phase::Decode, &[token], pos, &mut wait)?
+                        .ok_or_else(|| Error::Backend("Core ML decode returned no token".into()))?;
+                    pos += 1;
                 }
             }
             Ok(ids)
-        })
+        });
+        if self.cache.is_none() {
+            autoreleasepool(|_| {
+                for part in &mut self.models {
+                    part.clear_state();
+                }
+            });
+        }
+        result
     }
 }

@@ -21,6 +21,7 @@ INT32_MAX = 2**31 - 1
 MAX_RANK = 8
 MAX_DIMENSION = 2**20
 MAX_PARTS = 64
+MAX_CACHE_BLOCKS = 16  # MAX_FEATURES in the native backend.
 MAX_JSON_BYTES = 2**20
 MAX_TEXT_BYTES = 128 * 2**20
 MAX_TENSOR_BYTES = 2 * 2**30
@@ -132,6 +133,20 @@ class Part:
     output: str
     functions: tuple[Function, Function]
     state: bool = True
+    windows: tuple[tuple[Function, Function], ...] = ()
+    state_factory: bool = False
+
+
+def function_pair(part: dict, names: tuple[str, str]) -> tuple[Function, Function]:
+    prefill, decode = (
+        Function(
+            name,
+            tensors(part, "inputs", phase, name),
+            tensors(part, "outputs", phase, name),
+        )
+        for phase, name in zip(("prefill", "decode"), names, strict=True)
+    )
+    return prefill, decode
 
 
 def file_table(raw) -> exports.Digests:
@@ -181,6 +196,7 @@ class Layout:
     mask: str
     rope: tuple[float, int] | None
     partial_prefill: bool = False
+    cache_block: int | None = None
 
     @classmethod
     def read(cls, root: Path) -> Layout:
@@ -233,7 +249,22 @@ class Layout:
             raise ValueError(
                 "ane.json partial_prefill needs a before mask and an Int32 physical cache size"
             )
-        if context + (block - 1 if partial_prefill else 0) > MAX_DIMENSION:
+        cache_block = manifest.get("cache_block")
+        if "cache_block" in manifest and (
+            not positive(cache_block)
+            or cache_block % block
+            or context % cache_block
+            or context // cache_block > MAX_CACHE_BLOCKS
+            or not partial_prefill
+            or manifest.get("mask") != "before"
+        ):
+            raise ValueError(
+                "ane.json cache_block needs aligned cache blocks, weighted prefill, and a before mask"
+            )
+        if (
+            context + (block - 1 if partial_prefill and cache_block is None else 0)
+            > MAX_DIMENSION
+        ):
             raise ValueError("ane.json exceeds the maximum Core ML cache dimension")
         files = file_table(manifest.get("files"))
         for name in TOKENIZER:
@@ -263,24 +294,47 @@ class Layout:
             state = entry.get("state", True)
             if type(state) is not bool:
                 raise ValueError(f"ane.json needs true or false as state of {package}")
+            state_factory = "state_factory" in entry
+            if state_factory and (
+                cache_block is None
+                or not state
+                or entry["state_factory"] != "init_state"
+            ):
+                raise ValueError(
+                    "ane.json state_factory must be init_state on a stateful cache-block part"
+                )
+            windows = ()
+            if cache_block is not None and state:
+                if (prefill, decode) != (f"prefill_{context}", f"decode_{context}"):
+                    raise ValueError(
+                        f"ane.json needs the full-context functions for {package}"
+                    )
+                expected = {
+                    f"{phase}_{width}"
+                    for width in range(cache_block, context + 1, cache_block)
+                    for phase in ("prefill", "decode")
+                }
+                for key in ("inputs", "outputs"):
+                    if (
+                        not isinstance(entry.get(key), dict)
+                        or set(entry[key]) != expected
+                    ):
+                        raise ValueError(
+                            f"ane.json needs {key} for every cache function in {package}"
+                        )
+                windows = tuple(
+                    function_pair(entry, (f"prefill_{width}", f"decode_{width}"))
+                    for width in range(cache_block, context, cache_block)
+                )
             parts.append(
                 Part(
                     package,
                     string(entry, "input"),
                     string(entry, "output"),
-                    (
-                        Function(
-                            prefill,
-                            tensors(entry, "inputs", "prefill", prefill),
-                            tensors(entry, "outputs", "prefill", prefill),
-                        ),
-                        Function(
-                            decode,
-                            tensors(entry, "inputs", "decode", decode),
-                            tensors(entry, "outputs", "decode", decode),
-                        ),
-                    ),
+                    function_pair(entry, (prefill, decode)),
                     state,
+                    windows,
+                    state_factory,
                 )
             )
 
@@ -288,7 +342,8 @@ class Layout:
         if any(
             t.role in ("cos", "sin")
             for p in parts
-            for f in p.functions
+            for pair in (*p.windows, p.functions)
+            for f in pair
             for t in f.inputs or ()
         ):
             theta, dim = (
@@ -324,6 +379,7 @@ class Layout:
             mask,
             rope,
             partial_prefill,
+            cache_block,
         )
         layout.check_parts()
         if (
@@ -332,6 +388,15 @@ class Layout:
         ):
             raise ValueError("ane.json exceeds the 64 GiB aggregate budget")
         return layout
+
+    def function_groups(self, part: Part):
+        if self.cache_block is not None and part.state:
+            yield from zip(
+                range(self.cache_block, self.context, self.cache_block),
+                part.windows,
+                strict=True,
+            )
+        yield self.context, part.functions
 
     def check_parts(self) -> None:
         if not any(part.state for part in self.parts):
@@ -349,9 +414,14 @@ class Layout:
         for index, part in enumerate(self.parts):
             main = "ids" if index == 0 else "hidden"
             last = index == len(self.parts) - 1
-            for phase, function, width in zip(
-                ("prefill", "decode"), part.functions, (self.block, 1), strict=True
-            ):
+            calls = (
+                (cache, phase, function, width)
+                for cache, pair in self.function_groups(part)
+                for phase, function, width in zip(
+                    ("prefill", "decode"), pair, (self.block, 1), strict=True
+                )
+            )
+            for cache, phase, function, width in calls:
                 features = {t.role: t for t in function.inputs or ()}
                 weighted_head = self.partial_prefill and last and phase == "prefill"
                 if ("last" in features) != weighted_head:
@@ -389,8 +459,8 @@ class Layout:
                     "ids": (1, width),
                     "pos": (1,),
                     "last": (1, 1, 1, width),
-                    "mask": (1, 1, width, self.context),
-                    "write": (1, 1, self.context, width),
+                    "mask": (1, 1, width, cache),
+                    "write": (1, 1, cache, width),
                 }
                 for t in features.values():
                     if t.role in shapes and t.shape != shapes[t.role]:
@@ -441,16 +511,18 @@ class Layout:
                     raise ValueError("ane.json needs one row of decode logits")
 
         for producer, consumer in zip(self.parts[:-1], self.parts[1:], strict=True):
-            for output, input_ in zip(
-                producer.functions, consumer.functions, strict=True
-            ):
-                if output.outputs is not None and input_.inputs is not None:
-                    sent = next(t for t in output.outputs if t.role == "hidden")
-                    received = next(t for t in input_.inputs if t.role == "hidden")
-                    if sent.shape != received.shape:
-                        raise ValueError(
-                            f"ane.json hidden shape differs between {producer.package} and {consumer.package}"
-                        )
+            consumers = dict(self.function_groups(consumer))
+            for width, pair in self.function_groups(producer):
+                for output, input_ in zip(
+                    pair, consumers.get(width, consumer.functions), strict=True
+                ):
+                    if output.outputs is not None and input_.inputs is not None:
+                        sent = next(t for t in output.outputs if t.role == "hidden")
+                        received = next(t for t in input_.inputs if t.role == "hidden")
+                        if sent.shape != received.shape:
+                            raise ValueError(
+                                f"ane.json hidden shape differs between {producer.package} and {consumer.package} in {output.name}"
+                            )
 
     def cpu_argmax(self) -> bool:
         last = self.parts[-1].functions[1].outputs
@@ -468,19 +540,20 @@ class Layout:
         return sum(self.files[name][1] for name in names)
 
     def workspace(self) -> int:
-        """The manifest estimate for both functions per part."""
+        """Estimate tensor workspaces for every function the session can load."""
         total = self.context * 4  # Space for the longest reply's selected IDs.
         if self.rope:
             total += self.rope[1] // 2 * 8
         for part in self.parts:
-            for function, width in zip(part.functions, (self.block, 1), strict=True):
-                if function.inputs is None:
-                    if width * self.context * 2 > MAX_TENSOR_BYTES:
-                        raise ValueError("ane.json implicit mask exceeds 2 GiB")
-                    total += width * (4 + 2 * self.context) + 4
-                else:
-                    total += sum(t.nbytes() for t in function.inputs)
-                total += sum(t.nbytes() for t in function.outputs or ())
+            for cache, pair in self.function_groups(part):
+                for function, width in zip(pair, (self.block, 1), strict=True):
+                    if function.inputs is None:
+                        if width * cache * 2 > MAX_TENSOR_BYTES:
+                            raise ValueError("ane.json implicit mask exceeds 2 GiB")
+                        total += width * (4 + 2 * cache) + 4
+                    else:
+                        total += sum(t.nbytes() for t in function.inputs)
+                    total += sum(t.nbytes() for t in function.outputs or ())
         return total
 
 

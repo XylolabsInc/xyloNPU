@@ -155,3 +155,14 @@ XYLO_NPU_ANE_CACHE="$work/coreml-cache" xylo-npu run fixture/tiny-CoreML 'a b c 
 ```
 
 The fixture's token IDs should be `[13, 2, 14, 13, 14, 2]`. The native tests in `tests/test_ane.py` read its directory from `XYLO_NPU_ANE_FIXTURE`, and that of a second fixture, built with `--stateless-head`, from `XYLO_NPU_ANE_HEAD_FIXTURE`. The stock fixture checks the six output IDs and 512 bytes of state. See [Usage](usage.md#run-a-core-ml-export-on-a-mac) to run or serve a downloaded export.
+
+Use the same fixture environment to check the block cache on a Mac. The fixture has two layer parts, four 8-slot blocks, and a weighted head. The contiguous fixture supplies the reference tokens.
+
+```sh
+"$work/fixture-venv/bin/python" tests/build_ane_fixture.py "$work/blocks-CoreML" --blocks
+"$work/fixture-venv/bin/python" tests/build_ane_fixture.py "$work/contiguous-CoreML" --contiguous
+uv pip install pytest
+XYLO_NPU_ANE_BLOCKS_FIXTURE="$work/blocks-CoreML" \
+XYLO_NPU_ANE_CONTIGUOUS_FIXTURE="$work/contiguous-CoreML" \
+  python -B -m pytest -p no:cacheprovider tests/test_ane_blocks.py -k 'not bad_compiled'
+```

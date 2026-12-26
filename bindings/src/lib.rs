@@ -28,26 +28,36 @@ fn to_python(error: Error) -> PyErr {
 }
 
 /// Run a native session's own token loop with a Python callback.
-#[cfg(any(
-    feature = "aries",
-    feature = "dxm1",
-    all(feature = "ane", target_os = "macos")
-))]
+#[cfg(any(feature = "aries", feature = "dxm1"))]
 fn stream(
     backend: &mut impl Backend,
     prompt: &Prompt,
     max_new: u32,
     emit: &Bound<'_, PyAny>,
 ) -> PyResult<Vec<Token>> {
-    let mut raised = None;
-    let result = backend.generate(prompt, max_new, &mut |id| {
-        emit.call1((id,)).map(|_| ()).map_err(|error| {
-            let message = error.to_string();
-            raised = Some(error);
-            Error::Backend(message)
-        })
-    });
-    match raised {
+    stream_with(emit, |sink, _| backend.generate(prompt, max_new, sink))
+}
+
+#[cfg(any(
+    feature = "aries",
+    feature = "dxm1",
+    all(feature = "ane", target_os = "macos")
+))]
+fn stream_with(
+    emit: &Bound<'_, PyAny>,
+    generate: impl FnOnce(core::Sink<'_>, &dyn Fn() -> Result<()>) -> Result<Vec<Token>>,
+) -> PyResult<Vec<Token>> {
+    let raised = RefCell::new(None);
+    let preserve = |error: PyErr| {
+        let message = error.to_string();
+        raised.replace(Some(error));
+        Error::Backend(message)
+    };
+    let result = generate(
+        &mut |id| emit.call1((id,)).map(|_| ()).map_err(preserve),
+        &|| emit.py().check_signals().map_err(preserve),
+    );
+    match raised.into_inner() {
         Some(error) => Err(error),
         None => result.map_err(to_python),
     }

@@ -185,13 +185,18 @@ def test_core_ml_prediction_ownership_survives_request_end():
     code = (
         Path(__file__).resolve().parents[1] / "backends/ane/src/model.rs"
     ).read_text(encoding="utf-8")
-    # The Mac test exercises the native objects. This guard also runs on Linux.
-    inputs = code.split("struct PredictionInputs {", 1)[-1].split("}", 1)[0]
-    assert "Retained<MLDictionaryFeatureProvider>" in inputs
-    assert "Option<Retained<MLState>>" in inputs
+    # Each part retains its reply state, and each function retains its prediction providers.
+    part = code.split("struct PartModels {", 1)[-1].split("}", 1)[0]
+    assert "state: Option<Retained<MLState>>" in part
     function = code.split("struct Function {", 1)[-1].split("}", 1)[0]
     assert "last_prediction: Option<(PredictionInputs, Retained<Provider>)>" in function
     assert "last_failed_inputs: Option<PredictionInputs>" in function
+    assert "_state: Option<Retained<MLState>>" in code
+    session = (
+        Path(__file__).resolve().parents[1] / "backends/ane/src/lib.rs"
+    ).read_text()
+    generate = session.split("fn generate(", 1)[1]
+    assert generate.index("part.clear_state()") < generate.index("part.new_state(")
 
 
 def test_core_ml_unloads_all_models_before_releasing_prediction_resources():

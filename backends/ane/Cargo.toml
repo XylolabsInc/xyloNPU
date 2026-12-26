@@ -13,6 +13,7 @@ xylo-npu-core.workspace = true
 block2 = "0.6.2"
 half = "2.7.1"
 objc2 = "0.6.5"
+serde_json = "1.0"
 objc2-core-ml = { version = "0.3.2", default-features = false, features = [
     "block2", "MLCPUComputeDevice", "MLComputeDeviceProtocol", "MLComputePlan",
     "MLComputePlanDeviceUsage", "MLDictionaryFeatureProvider", "MLFeatureDescription",

@@ -41,7 +41,9 @@ xylo-npu run "$repo" "Hello" --path "$export_dir" --max-new 32
 xylo-npu serve --model "$repo" --path "$repo=$export_dir"
 ```
 
-`doctor` verifies `ane.json` and the files it lists. It reports when native Core ML is unavailable. On a Mac the first `run` or chat request compiles uncached packages and prints each function's preferred placement or the reason its compute plan is unavailable.
+`doctor` verifies `ane.json` and the files it lists. It reports when native Core ML is unavailable. On a Mac the first `run` or chat request compiles uncached packages. Each function's preferred placement or the reason its compute plan is unavailable appears on stderr when that function loads.
+
+For exports with `cache_block`, the runtime starts by loading the functions needed for the prompt and the first tokens. Once it has selected the first token, `serve` and Python with `keep_loaded=True` load the remaining functions in the background one at a time, decode functions first. A reply can start a load sooner if it needs the function. With `run`, the runtime can start loading the next decode window from offset 385 in a 512-slot block if the reply can reach the next block. Core ML can take minutes to prepare a function on first use. If a reply has to wait half a second for one of these functions, stderr names it once for that wait. The limit is 600 seconds per required function, including any retry. Each reply starts with a fresh KV cache.
 
 ## Chat server
 

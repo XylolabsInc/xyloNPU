@@ -7,7 +7,7 @@ use pyo3::{prelude::*, types::PyDict, wrap_pyfunction};
 use xylo_npu_ane::{self as ane, FunctionSpec, InputPolicy, Part, TensorSpec};
 use xylo_npu_core::{Backend, Budget, Prompt, Token};
 
-use crate::{stream, to_python};
+use crate::{stream_with, to_python};
 
 pyo3::create_exception!(
     _core,
@@ -45,7 +45,8 @@ struct Ane(ane::Ane);
 #[pymethods]
 impl Ane {
     #[new]
-    #[pyo3(signature = (parts, context, block, budget, mask, rope=None, partial_prefill=false))]
+    #[pyo3(signature = (parts, context, block, budget, mask, rope=None, partial_prefill=false, *, cache_block=None, windows=None, state_factories=None))]
+    #[allow(clippy::too_many_arguments)]
     fn new(
         parts: Vec<PartSpec>,
         context: usize,
@@ -54,6 +55,9 @@ impl Ane {
         mask: &str,
         rope: Option<(f64, usize)>,
         partial_prefill: bool,
+        cache_block: Option<usize>,
+        windows: Option<Vec<Vec<(Function, Function)>>>,
+        state_factories: Option<Vec<bool>>,
     ) -> PyResult<Self> {
         let parts = parts
             .into_iter()
@@ -78,9 +82,30 @@ impl Ane {
         let policy = InputPolicy::new(mask, rope)
             .and_then(|policy| policy.with_partial_prefill(partial_prefill))
             .map_err(to_python)?;
-        ane::Ane::new(parts, context, block, budget, policy)
-            .map(Self)
-            .map_err(to_python)
+        let native = ane::Ane::new(parts, context, block, budget, policy).map_err(to_python)?;
+        match (cache_block, windows, state_factories) {
+            (None, None, None) => Ok(Self(native)),
+            (Some(cache_block), Some(windows), state_factories) => {
+                let windows = windows
+                    .into_iter()
+                    .map(|part| {
+                        part.into_iter()
+                            .map(|(prefill, decode)| {
+                                Ok((function_spec(prefill)?, function_spec(decode)?))
+                            })
+                            .collect::<PyResult<Vec<_>>>()
+                    })
+                    .collect::<PyResult<Vec<_>>>()?;
+                let state_factories = state_factories.unwrap_or_else(|| vec![false; windows.len()]);
+                native
+                    .with_block_cache(cache_block, windows, state_factories)
+                    .map(Self)
+                    .map_err(to_python)
+            }
+            _ => Err(pyo3::exceptions::PyValueError::new_err(
+                "cache_block and windows are required together",
+            )),
+        }
     }
 
     fn load_artifact<'py>(
@@ -99,24 +124,26 @@ impl Ane {
             };
         }
         let mut reports = Vec::new();
-        for (index, (prefill, decode)) in self.0.plans().enumerate() {
-            for (phase, plan) in [("prefill", prefill), ("decode", decode)] {
-                let dict = PyDict::new(py);
-                dict.set_item("part", index)?;
-                dict.set_item("phase", phase)?;
-                dict.set_item("function", &plan.function)?;
-                match &plan.operations {
-                    Ok(counts) => {
-                        dict.set_item("cpu", counts.cpu)?;
-                        dict.set_item("neural_engine", counts.neural_engine)?;
-                        dict.set_item("unknown", counts.unknown)?;
-                    }
-                    Err(reason) => dict.set_item("unavailable", reason)?,
+        for (index, phase, plan) in self.0.loaded_plans() {
+            let dict = PyDict::new(py);
+            dict.set_item("part", index)?;
+            dict.set_item("phase", phase)?;
+            dict.set_item("function", &plan.function)?;
+            match &plan.operations {
+                Ok(counts) => {
+                    dict.set_item("cpu", counts.cpu)?;
+                    dict.set_item("neural_engine", counts.neural_engine)?;
+                    dict.set_item("unknown", counts.unknown)?;
                 }
-                reports.push(dict);
+                Err(reason) => dict.set_item("unavailable", reason)?,
             }
+            reports.push(dict);
         }
         Ok(reports)
+    }
+
+    fn prepare_ahead(&mut self) {
+        self.0.prepare_ahead();
     }
 
     fn generate(
@@ -131,7 +158,10 @@ impl Ane {
             stops,
             context: self.0.context(),
         };
-        stream(&mut self.0, &prompt, max_new, emit)
+        stream_with(emit, |sink, check| {
+            self.0
+                .generate_with_load_check(&prompt, max_new, sink, check)
+        })
     }
 
     fn memory_budget(&self, repo: &str) -> PyResult<(u64, u64, u64, u64)> {

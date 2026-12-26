@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
-use std::sync::mpsc;
+use std::{
+    io::{self, Write},
+    sync::mpsc,
+    time::Duration,
+};
 
 use block2::RcBlock;
 use objc2::{ClassType, rc::autoreleasepool, runtime::NSObjectProtocol};
@@ -10,6 +14,9 @@ use objc2_core_ml::{
     MLNeuralEngineComputeDevice,
 };
 use objc2_foundation::{NSError, NSString, NSURL};
+use serde_json::json;
+
+const BACKGROUND_PLAN_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Default)]
 pub struct OperationCounts {
@@ -24,7 +31,28 @@ pub struct ComputePlan {
 }
 
 impl ComputePlan {
-    pub(crate) fn load(url: &NSURL, config: &MLModelConfiguration, name: &str) -> Self {
+    pub(crate) fn report(&self, part: usize, phase: &str) {
+        let mut entry = json!({"part": part, "phase": phase, "function": self.function});
+        match &self.operations {
+            Ok(counts) => {
+                entry["cpu"] = json!(counts.cpu);
+                entry["neural_engine"] = json!(counts.neural_engine);
+                entry["unknown"] = json!(counts.unknown);
+            }
+            Err(reason) => entry["unavailable"] = json!(reason),
+        }
+        let _ = writeln!(
+            io::stderr().lock(),
+            "ane Core ML plan (CPU and Neural Engine) [{entry}]"
+        );
+    }
+
+    pub(crate) fn load(
+        url: &NSURL,
+        config: &MLModelConfiguration,
+        name: &str,
+        background: bool,
+    ) -> Self {
         let (send, receive) = mpsc::channel();
         let function = name.to_owned();
         let callback = RcBlock::new(move |plan: *mut MLComputePlan, error: *mut NSError| {
@@ -48,9 +76,23 @@ impl ComputePlan {
             MLComputePlan::loadContentsOfURL_configuration_completionHandler(url, config, &callback)
         };
         drop(callback);
-        let operations = receive
-            .recv()
-            .unwrap_or_else(|error| Err(error.to_string()));
+        let operations = if background {
+            receive
+                .recv_timeout(BACKGROUND_PLAN_TIMEOUT)
+                .unwrap_or_else(|error| match error {
+                    mpsc::RecvTimeoutError::Timeout => Err(format!(
+                        "Core ML did not return a compute plan within {} seconds",
+                        BACKGROUND_PLAN_TIMEOUT.as_secs()
+                    )),
+                    mpsc::RecvTimeoutError::Disconnected => {
+                        Err("Core ML returned no compute plan".into())
+                    }
+                })
+        } else {
+            receive
+                .recv()
+                .unwrap_or_else(|error| Err(error.to_string()))
+        };
         Self {
             function: name.to_owned(),
             operations,

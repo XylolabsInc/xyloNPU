@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
-use std::{collections::BTreeMap, path::Path, sync::mpsc};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    io::{self, Write},
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, PoisonError, mpsc},
+    thread,
+    time::{Duration, Instant},
+};
 
 use block2::RcBlock;
 use objc2::{
@@ -14,12 +21,12 @@ use objc2_core_ml::{
     MLFeatureValue, MLModel, MLModelAsset, MLModelConfiguration, MLModelDescription,
     MLMultiArrayShapeConstraintType, MLPredictionOptions, MLState,
 };
-use objc2_foundation::{NSDictionary, NSError, NSString, NSURL};
+use objc2_foundation::{NSDictionary, NSError, NSString};
 use xylo_npu_core::{Error, Result, Token};
 
 use crate::{
-    ComputePlan, FunctionSpec, InputPolicy, LoadError, LoadResult, Part, TensorSpec, file_url,
-    framework_error, framework_message,
+    ComputePlan, FunctionPair, FunctionSpec, InputPolicy, LoadError, LoadResult, Part, TensorSpec,
+    file_url, framework_error, framework_message,
     limits::{MAX_FEATURES, tensor_bytes},
     prompt::Phase,
     tensors::{Buffer, DType, Role, all_finite, array, cpu_argmax, dimensions},
@@ -28,6 +35,11 @@ use crate::{
 type Descriptions = NSDictionary<NSString, MLFeatureDescription>;
 type FeatureLayouts = BTreeMap<String, ArrayLayout>;
 type Provider = ProtocolObject<dyn MLFeatureProvider>;
+
+const STATE_FACTORY: &str = "init_state";
+// The first load on a Mac compiles for the Neural Engine and can take minutes.
+const MODEL_LOAD_TIMEOUT: Duration = Duration::from_secs(600);
+const QUIET_WAIT: Duration = Duration::from_millis(500);
 
 #[derive(Clone, PartialEq, Eq)]
 struct ArrayLayout {
@@ -64,13 +76,21 @@ struct CallLayout<'a> {
     first: bool,
     last: bool,
     select_last: bool,
+    segmented: bool,
+    block_cache: bool,
     policy: &'a InputPolicy,
 }
 
+pub(crate) struct CacheWindows<'a> {
+    pub width: usize,
+    pub short: &'a [FunctionPair],
+    pub state_factory: bool,
+}
+
 pub(crate) struct PartLayout {
-    url: Retained<NSURL>,
-    prefill: FunctionLayout,
-    decode: FunctionLayout,
+    functions: Vec<[FunctionLayout; 2]>,
+    segmented: bool,
+    state_factory: bool,
     state_bytes: u64,
 }
 
@@ -82,6 +102,7 @@ impl PartLayout {
         policy: &InputPolicy,
         first: bool,
         last: bool,
+        windows: Option<CacheWindows<'_>>,
     ) -> LoadResult<Self> {
         let url = file_url(&spec.compiled)?;
         // SAFETY: The URL stays live and the caller requires macOS 15 or later.
@@ -94,46 +115,98 @@ impl PartLayout {
                 ),
             }
         })?;
-        let prefill_layout = CallLayout {
-            width: block,
-            context,
-            first,
-            last,
-            select_last: policy.partial_prefill() && last,
-            policy,
+        let block_cache = windows.is_some();
+        let names = function_names(&asset);
+        let names = if block_cache {
+            Some(names.map_err(|message| LoadError::Compiled {
+                path: spec.compiled.clone(),
+                message: format!(
+                    "Core ML could not list functions in {}: {message}",
+                    spec.compiled.display()
+                ),
+            })?)
+        } else {
+            names.ok().filter(|names| !names.is_empty())
         };
-        let decode_layout = CallLayout {
-            width: 1,
-            select_last: false,
-            ..prefill_layout
+        let names = names.as_deref();
+        let windows = windows.filter(|_| spec.state);
+        let segmented = windows.is_some();
+        let mut state_factory = false;
+        let read_pair = |prefill: &FunctionSpec, decode: &FunctionSpec, context| -> LoadResult<_> {
+            let layout = CallLayout {
+                width: block,
+                context,
+                first,
+                last,
+                select_last: policy.partial_prefill() && last,
+                segmented,
+                block_cache,
+                policy,
+            };
+            let (pre, prefill_states) =
+                FunctionLayout::read(&asset, names, spec, prefill, &layout, Phase::Prefill)?;
+            let decode_layout = CallLayout {
+                width: 1,
+                select_last: false,
+                ..layout
+            };
+            let (dec, decode_states) =
+                FunctionLayout::read(&asset, names, spec, decode, &decode_layout, Phase::Decode)?;
+            if prefill_states != decode_states {
+                return Err(Error::Invalid(format!(
+                    "{} needs matching Core ML state in {} and {}",
+                    spec.compiled.display(),
+                    prefill.name,
+                    decode.name
+                ))
+                .into());
+            }
+            if spec.state == decode_states.is_empty() {
+                return Err(Error::Invalid(format!(
+                    "{} declares state: {}, but the Core ML state layout disagrees",
+                    spec.compiled.display(),
+                    spec.state
+                ))
+                .into());
+            }
+            Ok(([pre, dec], decode_states))
         };
-        let (prefill, prefill_states) =
-            FunctionLayout::read(&asset, spec, &spec.prefill, &prefill_layout, Phase::Prefill)?;
-        let (decode, decode_states) =
-            FunctionLayout::read(&asset, spec, &spec.decode, &decode_layout, Phase::Decode)?;
-        if prefill_states != decode_states {
-            return Err(Error::Invalid(format!(
-                "{} needs matching Core ML state in {} and {}",
-                spec.compiled.display(),
-                spec.prefill.name,
-                spec.decode.name
-            ))
-            .into());
-        }
-        if spec.state == prefill_states.is_empty() {
-            return Err(Error::Invalid(format!(
-                "{} declares state: {}, but the Core ML state layout disagrees",
-                spec.compiled.display(),
-                spec.state
-            ))
-            .into());
-        }
-        if policy.partial_prefill() {
+        let (full, full_states) = read_pair(&spec.prefill, &spec.decode, context)?;
+        let mut functions = Vec::new();
+        if let Some(windows) = windows {
+            let invalid = |name: &str| {
+                Error::Invalid(format!(
+                    "{} function {name} needs the declared prefix of {}-slot FP16 cache states",
+                    spec.compiled.display(),
+                    windows.width
+                ))
+            };
+            if !valid_full_cache(&full_states, windows.short.len() + 1, windows.width) {
+                return Err(invalid(&spec.decode.name).into());
+            }
+            for (index, (prefill, decode)) in windows.short.iter().enumerate() {
+                let (pair, states) = read_pair(prefill, decode, (index + 1) * windows.width)?;
+                if !has_cache_prefix(&full_states, &states, index + 1) {
+                    return Err(invalid(&decode.name).into());
+                }
+                functions.push(pair);
+            }
+            if windows.state_factory {
+                let (inputs, outputs, states) =
+                    describe(&asset, names, spec, STATE_FACTORY, block_cache)?;
+                if states != full_states {
+                    return Err(invalid(STATE_FACTORY).into());
+                }
+                check_factory_feature(&inputs, "seed")?;
+                check_factory_feature(&outputs, "state_ready")?;
+                state_factory = true;
+            }
+        } else if policy.partial_prefill() {
             let valid = if last {
-                prefill_states.is_empty()
+                full_states.is_empty()
             } else {
-                prefill_states.len() == 1
-                    && prefill_states.get("cache").is_some_and(|cache| {
+                full_states.len() == 1
+                    && full_states.get("cache").is_some_and(|cache| {
                         cache.dtype == DType::Float16
                             && matches!(cache.shape.as_slice(), [_, _, slots, _] if *slots == context + block - 1)
                     })
@@ -145,23 +218,24 @@ impl PartLayout {
                 ))
                 .into());
             }
-            if prefill.vocab() != decode.vocab() {
+            if full[0].vocab() != full[1].vocab() {
                 return Err(Error::Invalid(
                     "Core ML prefill and decode vocabularies differ".into(),
                 )
                 .into());
             }
         }
+        functions.push(full);
         Ok(Self {
-            url,
-            prefill,
-            decode,
-            state_bytes: prefill_states.values().map(|state| state.bytes).sum(),
+            functions,
+            segmented,
+            state_factory,
+            state_bytes: full_states.values().map(|state| state.bytes).sum(),
         })
     }
 
     pub(crate) fn vocab(&self) -> Option<usize> {
-        self.decode.vocab()
+        self.functions.last().and_then(|pair| pair[1].vocab())
     }
 
     pub(crate) fn state_bytes(&self) -> u64 {
@@ -169,49 +243,454 @@ impl PartLayout {
     }
 
     pub(crate) fn workspace(&self) -> u64 {
-        // Each function can hold the states of its last success and last failed attempt.
-        // The KV budget covers the shared state of the active reply.
-        self.prefill.workspace + self.decode.workspace + 4 * self.state_bytes
+        let tensors = self
+            .functions
+            .iter()
+            .flatten()
+            .map(|function| function.workspace)
+            .sum::<u64>();
+        // Contiguous-cache functions keep state with their last success and failure.
+        if self.segmented {
+            tensors
+        } else {
+            tensors + 4 * self.state_bytes
+        }
     }
 
-    pub(crate) fn allocate(self, path: &Path) -> LoadResult<PartModels> {
-        Ok(PartModels {
-            prefill: self.prefill.allocate(&self.url, path)?,
-            decode: self.decode.allocate(&self.url, path)?,
+    pub(crate) fn allocate(self, path: &Path, index: usize) -> LoadResult<PartModels> {
+        let mut models = PartModels {
+            path: path.to_owned(),
+            functions: self
+                .functions
+                .into_iter()
+                .map(|[prefill, decode]| {
+                    [
+                        FunctionSlot::new(prefill, self.segmented.then_some((index, "prefill"))),
+                        FunctionSlot::new(decode, self.segmented.then_some((index, "decode"))),
+                    ]
+                })
+                .collect(),
+            factory: self
+                .state_factory
+                .then(|| ModelSlot::new(STATE_FACTORY, Some((index, "state")))),
+            segmented: self.segmented,
             stateful: self.state_bytes != 0,
-        })
+            state: None,
+        };
+        if !models.segmented {
+            let mut wait = LoadWait::new(&|| Ok(()));
+            for slot in &mut models.functions[0] {
+                slot.prepare(&models.path, true, &mut wait)?;
+            }
+        }
+        Ok(models)
     }
+}
+
+fn check_factory_feature(features: &FeatureLayouts, name: &str) -> Result<()> {
+    if features.len() == 1
+        && features
+            .get(name)
+            .is_some_and(|tensor| tensor.dtype == DType::Int32 && tensor.shape == [1])
+    {
+        return Ok(());
+    }
+    Err(Error::Invalid(format!(
+        "Core ML function {STATE_FACTORY} needs a single Int32 [1] feature named {name}"
+    )))
+}
+
+fn valid_full_cache(states: &FeatureLayouts, blocks: usize, width: usize) -> bool {
+    states.get("cache_0").is_some_and(|first| {
+        first.dtype == DType::Float16
+            && matches!(first.shape.as_slice(), [planes, _, slots, _]
+                if planes.is_multiple_of(2) && *slots == width)
+            && states.len() == blocks
+            && (0..blocks).all(|i| states.get(&format!("cache_{i}")) == Some(first))
+    })
+}
+
+fn has_cache_prefix(full: &FeatureLayouts, states: &FeatureLayouts, blocks: usize) -> bool {
+    states.len() == blocks
+        && (0..blocks).all(|i| {
+            let name = format!("cache_{i}");
+            full.get(&name)
+                .is_some_and(|expected| states.get(&name) == Some(expected))
+        })
 }
 
 pub(crate) struct PartModels {
-    prefill: Function,
-    decode: Function,
+    path: PathBuf,
+    functions: Vec<[FunctionSlot; 2]>,
+    factory: Option<ModelSlot>,
+    segmented: bool,
     stateful: bool,
+    state: Option<Retained<MLState>>,
 }
 
 impl PartModels {
-    pub(crate) fn plans(&self) -> (&ComputePlan, &ComputePlan) {
-        (&self.prefill.plan, &self.decode.plan)
+    pub(crate) fn plans(&self) -> Option<(&ComputePlan, &ComputePlan)> {
+        let [prefill, decode] = self.functions.last()?;
+        Some((prefill.model.plan()?, decode.model.plan()?))
     }
 
-    /// `None` for a part without a KV cache, such as an output head in its own package.
-    pub(crate) fn new_state(&self) -> Option<Retained<MLState>> {
-        // SAFETY: Both loaded functions have identical state layouts.
-        self.stateful
-            .then(|| unsafe { self.decode.model().newState() })
+    pub(crate) fn loaded_plans(&self) -> impl Iterator<Item = (&'static str, &ComputePlan)> {
+        self.functions
+            .iter()
+            .flat_map(|[prefill, decode]| {
+                [("prefill", prefill), ("decode", decode)]
+                    .into_iter()
+                    .filter_map(|(phase, slot)| Some((phase, slot.model.plan()?)))
+            })
+            .chain(
+                self.factory
+                    .iter()
+                    .filter_map(|slot| Some(("state", slot.plan()?))),
+            )
+    }
+
+    pub(crate) fn prefetch(&mut self, phase: Phase, cache_index: usize) {
+        if self.segmented {
+            let _ = self.functions[cache_index][usize::from(phase == Phase::Decode)]
+                .model
+                .start(&self.path);
+        }
+    }
+
+    /// Queue a function of one cache window that no reply has needed yet.
+    pub(crate) fn enqueue(&mut self, phase: Phase, cache_index: usize, queue: &LoadQueue) {
+        if self.segmented {
+            self.functions[cache_index][usize::from(phase == Phase::Decode)]
+                .model
+                .enqueue(&self.path, queue);
+        }
+    }
+
+    pub(crate) fn prefetch_state(&mut self) {
+        if self.segmented {
+            let (slot, path) = self.state_model();
+            let _ = slot.start(path);
+        }
+    }
+
+    fn state_model(&mut self) -> (&mut ModelSlot, &Path) {
+        let slot = match &mut self.factory {
+            Some(factory) => factory,
+            None => &mut self.functions.last_mut().expect("part has functions")[1].model,
+        };
+        (slot, &self.path)
+    }
+
+    pub(crate) fn clear_state(&mut self) {
+        drop(self.state.take());
+    }
+
+    pub(crate) fn new_state(&mut self, wait: &mut LoadWait<'_>) -> LoadResult<()> {
+        if self.stateful {
+            let (slot, path) = self.state_model();
+            let loaded = slot.get_or_load(path, wait)?;
+            // SAFETY: The state layout has been validated against every function.
+            self.state = Some(unsafe { loaded.model.newState() });
+        }
+        Ok(())
     }
 
     pub(crate) fn unload_models(&mut self) {
-        drop(self.prefill.model.take());
-        drop(self.decode.model.take());
-    }
-
-    fn function(&mut self, phase: Phase) -> &mut Function {
-        match phase {
-            Phase::Prefill => &mut self.prefill,
-            Phase::Decode => &mut self.decode,
+        for slot in self.functions.iter_mut().flatten() {
+            slot.model.unload();
+        }
+        if let Some(factory) = &mut self.factory {
+            factory.unload();
         }
     }
+}
+
+struct FunctionSlot {
+    layout: FunctionLayout,
+    model: ModelSlot,
+    function: Option<Function>,
+}
+
+impl FunctionSlot {
+    fn new(layout: FunctionLayout, report: Option<(usize, &'static str)>) -> Self {
+        let model = ModelSlot::new(&layout.name, report);
+        Self {
+            layout,
+            model,
+            function: None,
+        }
+    }
+
+    fn prepare(
+        &mut self,
+        path: &Path,
+        retain_state: bool,
+        wait: &mut LoadWait<'_>,
+    ) -> LoadResult<(&LoadedModel, &mut Function)> {
+        let loaded = self.model.get_or_load(path, wait)?;
+        if self.function.is_none() {
+            self.function = Some(self.layout.allocate(retain_state)?);
+        }
+        Ok((
+            loaded,
+            self.function
+                .as_mut()
+                .expect("prediction buffers are allocated"),
+        ))
+    }
+}
+
+struct LoadedModel {
+    model: Retained<MLModel>,
+    plan: ComputePlan,
+}
+
+// SAFETY: Apple permits using an MLModel on different threads with serialized
+// method calls. A load worker hands off a newly loaded instance and never
+// uses it after the handoff. Prediction and state creation stay on the owner.
+unsafe impl Send for LoadedModel {}
+
+pub(crate) struct LoadWait<'a> {
+    check: &'a dyn Fn() -> Result<()>,
+    reported: bool,
+}
+
+impl<'a> LoadWait<'a> {
+    pub(crate) fn new(check: &'a dyn Fn() -> Result<()>) -> Self {
+        Self {
+            check,
+            reported: false,
+        }
+    }
+
+    // One line per pause, even if more than one part needs a function.
+    pub(crate) fn reset(&mut self) {
+        self.reported = false;
+    }
+}
+
+struct Load {
+    path: PathBuf,
+    name: String,
+    report: Option<(usize, &'static str)>,
+    send: mpsc::Sender<LoadResult<LoadedModel>>,
+}
+
+impl Load {
+    fn run(self) {
+        if let Err(unsent) = self
+            .send
+            .send(load_model(&self.path, &self.name, self.report))
+        {
+            autoreleasepool(|_| drop(unsent));
+        }
+    }
+}
+
+/// Loads that one background thread runs in order. A slot takes its own load
+/// back when a reply needs it before its turn.
+#[derive(Clone, Default)]
+pub(crate) struct LoadQueue(Arc<Mutex<VecDeque<Load>>>);
+
+impl LoadQueue {
+    fn push(&self, load: Load) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back(load);
+    }
+
+    fn take(&self, name: &str, report: Option<(usize, &'static str)>) -> Option<Load> {
+        let mut loads = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        // Multiple parts can share a compiled path and a function name.
+        let index = loads
+            .iter()
+            .position(|load| load.name == name && load.report == report)?;
+        loads.remove(index)
+    }
+
+    pub(crate) fn clear(&self) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+    }
+
+    pub(crate) fn run(&self) -> bool {
+        let queue = self.clone();
+        thread::Builder::new()
+            .spawn(move || {
+                loop {
+                    let next = queue
+                        .0
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .pop_front();
+                    let Some(load) = next else { break };
+                    load.run();
+                }
+            })
+            .is_ok()
+    }
+}
+
+struct ModelSlot {
+    name: String,
+    report: Option<(usize, &'static str)>,
+    queue: Option<LoadQueue>,
+    pending: Option<mpsc::Receiver<LoadResult<LoadedModel>>>,
+    loaded: Option<LoadedModel>,
+}
+
+impl ModelSlot {
+    fn new(name: &str, report: Option<(usize, &'static str)>) -> Self {
+        Self {
+            name: name.to_owned(),
+            report,
+            queue: None,
+            pending: None,
+            loaded: None,
+        }
+    }
+
+    fn enqueue(&mut self, path: &Path, queue: &LoadQueue) {
+        if self.loaded.is_none() && self.pending.is_none() {
+            queue.push(self.make_load(path));
+            self.queue = Some(queue.clone());
+        }
+    }
+
+    fn make_load(&mut self, path: &Path) -> Load {
+        let (send, receive) = mpsc::channel();
+        self.pending = Some(receive);
+        Load {
+            path: path.to_owned(),
+            name: self.name.clone(),
+            report: self.report,
+            send,
+        }
+    }
+
+    fn plan(&self) -> Option<&ComputePlan> {
+        self.loaded.as_ref().map(|loaded| &loaded.plan)
+    }
+
+    /// Start loading if needed. Return whether an attempt already started.
+    fn start(&mut self, path: &Path) -> Result<bool> {
+        let queued = self
+            .queue
+            .take()
+            .and_then(|queue| queue.take(&self.name, self.report));
+        let load = match queued {
+            Some(load) => load,
+            None if self.loaded.is_some() || self.pending.is_some() => return Ok(true),
+            None => self.make_load(path),
+        };
+        if let Err(error) = thread::Builder::new().spawn(move || load.run()) {
+            self.pending = None;
+            return Err(Error::Backend(format!(
+                "could not start loading Core ML function {}: {error}",
+                self.name
+            )));
+        }
+        Ok(false)
+    }
+
+    fn get_or_load(&mut self, path: &Path, wait: &mut LoadWait<'_>) -> LoadResult<&LoadedModel> {
+        if self.loaded.is_none() {
+            self.loaded = Some(if self.report.is_none() {
+                load_model(path, &self.name, None)?
+            } else {
+                let deadline = Instant::now() + MODEL_LOAD_TIMEOUT;
+                let prefetched = self.start(path)?;
+                match self.wait_for_load(deadline, wait)? {
+                    Err(_) if prefetched && Instant::now() < deadline => {
+                        self.start(path)?;
+                        self.wait_for_load(deadline, wait)??
+                    }
+                    result => result?,
+                }
+            });
+        }
+        Ok(self.loaded.as_ref().expect("model is loaded"))
+    }
+
+    fn wait_for_load(
+        &mut self,
+        deadline: Instant,
+        wait: &mut LoadWait<'_>,
+    ) -> Result<LoadResult<LoadedModel>> {
+        let pending = self.pending.as_ref().expect("a load has started");
+        let result = loop {
+            (wait.check)()?;
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            let result = pending.recv_timeout(remaining.min(QUIET_WAIT));
+            if !matches!(result, Err(mpsc::RecvTimeoutError::Timeout)) || remaining <= QUIET_WAIT {
+                break result;
+            }
+            if !wait.reported {
+                wait.reported = true;
+                let _ = writeln!(
+                    io::stderr().lock(),
+                    "ane waiting for Core ML to load {}. The first use on this Mac can take minutes.",
+                    self.name
+                );
+            }
+        };
+        match result {
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                // Keep this attempt attached to the slot so a later reply can use it.
+                Err(Error::Backend(format!(
+                    "timed out after {} seconds waiting for Core ML function {}",
+                    MODEL_LOAD_TIMEOUT.as_secs(),
+                    self.name
+                )))
+            }
+            result => {
+                self.pending = None;
+                Ok(result.unwrap_or_else(|_| {
+                    Err(Error::Backend(format!("Core ML loader stopped for {}", self.name)).into())
+                }))
+            }
+        }
+    }
+
+    fn unload(&mut self) {
+        // A loader holds no prediction resources. If it finishes after this
+        // receiver is gone, the loader releases its own result.
+        drop(self.pending.take());
+        drop(self.loaded.take());
+    }
+}
+
+fn load_model(
+    path: &Path,
+    name: &str,
+    report: Option<(usize, &'static str)>,
+) -> LoadResult<LoadedModel> {
+    autoreleasepool(|_| {
+        let url = file_url(path)?;
+        // SAFETY: Each load owns its configuration and opens an immutable compiled asset.
+        let (config, model) = unsafe {
+            let config = MLModelConfiguration::new();
+            config.setComputeUnits(MLComputeUnits::CPUAndNeuralEngine);
+            config.setFunctionName(Some(&NSString::from_str(name)));
+            let model = MLModel::modelWithContentsOfURL_configuration_error(&url, &config)
+                .map_err(|error| LoadError::Compiled {
+                    path: path.to_owned(),
+                    message: framework_message(
+                        &format!("load {name} in {}", path.display()),
+                        &error,
+                    ),
+                })?;
+            (config, model)
+        };
+        let plan = ComputePlan::load(&url, &config, name, report.is_some());
+        if let Some((part, phase)) = report {
+            plan.report(part, phase);
+        }
+        Ok(LoadedModel { model, plan })
+    })
 }
 
 struct Feature {
@@ -234,16 +713,13 @@ struct CheckedOutput {
 
 struct PredictionInputs {
     provider: Retained<MLDictionaryFeatureProvider>,
-    state: Option<Retained<MLState>>,
+    _state: Option<Retained<MLState>>,
 }
 
 struct Function {
-    model: Option<Retained<MLModel>>,
     inputs: Vec<Feature>,
-    output: Option<Output>,
-    finite: Vec<CheckedOutput>,
     options: Retained<MLPredictionOptions>,
-    plan: ComputePlan,
+    retain_state: bool,
     last_prediction: Option<(PredictionInputs, Retained<Provider>)>,
     last_failed_inputs: Option<PredictionInputs>,
 }
@@ -305,14 +781,62 @@ fn state_layout(desc: &MLModelDescription) -> Result<FeatureLayouts> {
     }
 }
 
+fn function_names(asset: &MLModelAsset) -> std::result::Result<Vec<String>, String> {
+    let (send, receive) = mpsc::channel();
+    let callback = RcBlock::new(
+        move |names: *mut objc2_foundation::NSArray<NSString>, error: *mut NSError| {
+            let names = autoreleasepool(|_| {
+                // SAFETY: Core ML owns these nullable objects during this callback.
+                if let Some(error) = unsafe { error.as_ref() } {
+                    return Err(error.localizedDescription().to_string());
+                }
+                unsafe { names.as_ref() }
+                    .map(|names| names.iter().map(|name| name.to_string()).collect())
+                    .ok_or_else(|| "Core ML returned no function names".into())
+            });
+            let _ = send.send(names);
+        },
+    );
+    // SAFETY: The block owns its captures and only sends Rust values across threads.
+    unsafe { asset.functionNamesWithCompletionHandler(&callback) };
+    drop(callback);
+    receive
+        .recv_timeout(MODEL_LOAD_TIMEOUT)
+        .map_err(|error| match error {
+            mpsc::RecvTimeoutError::Timeout => {
+                format!(
+                    "no function list within {} seconds",
+                    MODEL_LOAD_TIMEOUT.as_secs()
+                )
+            }
+            mpsc::RecvTimeoutError::Disconnected => "Core ML returned no function list".into(),
+        })?
+}
+
 fn describe(
     asset: &MLModelAsset,
+    names: Option<&[String]>,
     part: &Part,
     function: &str,
+    block_cache: bool,
 ) -> LoadResult<(FeatureLayouts, FeatureLayouts, FeatureLayouts)> {
     let name = NSString::from_str(function);
     let path = part.compiled.clone();
     let action = format!("describe {function} in {}", path.display());
+    // Core ML throws an exception when the function is missing, so check first.
+    if let Some(names) = names
+        && !names.iter().any(|name| name == function)
+    {
+        let message = if names.is_empty() {
+            format!("Core ML could not {action}. The model lists no functions.")
+        } else {
+            format!(
+                "Core ML could not {action}. The model has {}.",
+                names.join(", ")
+            )
+        };
+        return Err(LoadError::Compiled { message, path });
+    }
     let (send, receive) = mpsc::channel();
     let callback = RcBlock::new(
         move |description: *mut MLModelDescription, error: *mut NSError| {
@@ -341,9 +865,23 @@ fn describe(
     // SAFETY: The block owns its captures and only sends Rust values across threads.
     unsafe { asset.modelDescriptionOfFunctionNamed_completionHandler(&name, &callback) };
     drop(callback);
-    receive
-        .recv()
-        .map_err(|error| Error::Backend(error.to_string()))?
+    if block_cache {
+        receive
+            .recv_timeout(MODEL_LOAD_TIMEOUT)
+            .map_err(|error| match error {
+                mpsc::RecvTimeoutError::Timeout => Error::Backend(format!(
+                    "Core ML did not describe {function} within {} seconds",
+                    MODEL_LOAD_TIMEOUT.as_secs()
+                )),
+                mpsc::RecvTimeoutError::Disconnected => {
+                    Error::Backend(format!("Core ML returned no description for {function}"))
+                }
+            })?
+    } else {
+        receive
+            .recv()
+            .map_err(|error| Error::Backend(error.to_string()))?
+    }
 }
 
 fn check_tensor(layouts: &FeatureLayouts, spec: &TensorSpec) -> Result<()> {
@@ -426,6 +964,18 @@ fn input_specs(
             Buffer::check(spec, layout.width, layout.context, layout.policy)?;
         }
     }
+    if layout.segmented
+        && (function.inputs.is_none()
+            || specs.len() != 3
+            || ![Role::Pos, Role::Mask]
+                .iter()
+                .all(|role| specs.iter().any(|item| item.role == *role)))
+    {
+        return Err(Error::Invalid(format!(
+            "{} needs explicit position and mask inputs",
+            function.name
+        )));
+    }
     Ok(specs)
 }
 
@@ -450,6 +1000,18 @@ fn selected_output(
     layout: &CallLayout<'_>,
     phase: Phase,
 ) -> Result<Option<Output>> {
+    if layout.segmented
+        && (descriptions.len() != 1
+            || function
+                .outputs
+                .as_ref()
+                .is_none_or(|specs| specs.len() != 1))
+    {
+        return Err(Error::Invalid(format!(
+            "{} needs one declared hidden output",
+            function.name
+        )));
+    }
     if let Some(specs) = &function.outputs {
         for spec in specs {
             check_tensor(descriptions, spec)?;
@@ -518,12 +1080,14 @@ struct FunctionLayout {
 impl FunctionLayout {
     fn read(
         asset: &MLModelAsset,
+        names: Option<&[String]>,
         part: &Part,
         spec: &FunctionSpec,
         layout: &CallLayout<'_>,
         phase: Phase,
     ) -> LoadResult<(Self, FeatureLayouts)> {
-        let (input_desc, output_desc, states) = describe(asset, part, &spec.name)?;
+        let (input_desc, output_desc, states) =
+            describe(asset, names, part, &spec.name, layout.block_cache)?;
         let inputs = input_specs(&input_desc, part, spec, layout)?;
         let output = selected_output(&output_desc, part, spec, layout, phase)?;
         let backing = output
@@ -566,31 +1130,14 @@ impl FunctionLayout {
         self.output.as_ref().and_then(|output| output.vocab)
     }
 
-    fn allocate(self, url: &NSURL, path: &Path) -> LoadResult<Function> {
-        let name = NSString::from_str(&self.name);
-        // SAFETY: The URL and configuration stay live during model loading on macOS 15 or later.
-        let (config, model) = unsafe {
-            let config = MLModelConfiguration::new();
-            config.setComputeUnits(MLComputeUnits::CPUAndNeuralEngine);
-            config.setFunctionName(Some(&name));
-            let model = MLModel::modelWithContentsOfURL_configuration_error(url, &config).map_err(
-                |error| LoadError::Compiled {
-                    path: path.to_owned(),
-                    message: framework_message(
-                        &format!("load {} in {}", self.name, path.display()),
-                        &error,
-                    ),
-                },
-            )?;
-            (config, model)
-        };
+    fn allocate(&self, retain_state: bool) -> Result<Function> {
         let inputs = self
             .inputs
-            .into_iter()
+            .iter()
             .map(|spec| {
                 let name = NSString::from_str(&spec.name);
                 let buffer = (spec.role != Role::Hidden)
-                    .then(|| Buffer::new(&spec))
+                    .then(|| Buffer::new(spec))
                     .transpose()?;
                 Ok(Feature { name, buffer })
             })
@@ -604,14 +1151,10 @@ impl FunctionLayout {
             // SAFETY: The options retain the dictionary of client-allocated arrays.
             unsafe { options.setOutputBackings(&buffers) };
         }
-        let plan = ComputePlan::load(url, &config, &self.name);
         Ok(Function {
-            model: Some(model),
             inputs,
-            output: self.output,
-            finite: self.finite,
             options,
-            plan,
+            retain_state,
             last_prediction: None,
             last_failed_inputs: None,
         })
@@ -619,12 +1162,9 @@ impl FunctionLayout {
 }
 
 impl Function {
-    fn model(&self) -> &MLModel {
-        self.model.as_deref().expect("function model is loaded")
-    }
-
     fn predict(
         &mut self,
+        loaded: &LoadedModel,
         hidden: Option<&MLFeatureValue>,
         state: Option<&Retained<MLState>>,
         tokens: &[Token],
@@ -655,22 +1195,26 @@ impl Function {
         .map_err(|error| framework_error("create prediction inputs", &error))?;
         let inputs = PredictionInputs {
             provider,
-            state: state.cloned(),
+            _state: if self.retain_state {
+                state.cloned()
+            } else {
+                None
+            },
         };
         let features = ProtocolObject::from_ref(&*inputs.provider);
         // SAFETY: Calls sharing state are synchronous. The current and previous
         // prediction resources stay live across the call.
         let prediction = unsafe {
-            match inputs.state.as_deref() {
-                Some(state) => self
-                    .model()
+            match state {
+                Some(state) => loaded
+                    .model
                     .predictionFromFeatures_usingState_options_error(
                         features,
                         state,
                         &self.options,
                     ),
-                None => self
-                    .model()
+                None => loaded
+                    .model
                     .predictionFromFeatures_options_error(features, &self.options),
             }
         };
@@ -685,7 +1229,7 @@ impl Function {
             Err(error) => {
                 self.last_failed_inputs = Some(inputs);
                 Err(framework_error(
-                    &format!("predict with {}", self.plan.function),
+                    &format!("predict with {}", loaded.plan.function),
                     &error,
                 ))
             }
@@ -695,23 +1239,37 @@ impl Function {
 
 pub(crate) fn predict(
     parts: &mut [PartModels],
-    states: &[Option<Retained<MLState>>],
     phase: Phase,
     tokens: &[Token],
     pos: usize,
     policy: &InputPolicy,
+    cache_index: usize,
+    wait: &mut LoadWait<'_>,
 ) -> Result<Option<Token>> {
     autoreleasepool(|_| {
+        for part in &mut *parts {
+            part.prefetch(phase, cache_index);
+        }
         let mut hidden = None;
-        for (index, (part, state)) in parts.iter_mut().zip(states).enumerate() {
-            let function = part.function(phase);
-            let prediction =
-                function.predict(hidden.as_deref(), state.as_ref(), tokens, pos, policy)?;
+        for (index, part) in parts.iter_mut().enumerate() {
+            let window = if part.segmented { cache_index } else { 0 };
+            let slot = &mut part.functions[window][usize::from(phase == Phase::Decode)];
+            let (loaded, function) = slot
+                .prepare(&part.path, !part.segmented, wait)
+                .map_err(LoadError::into_backend)?;
+            let prediction = function.predict(
+                loaded,
+                hidden.as_deref(),
+                part.state.as_ref(),
+                tokens,
+                pos,
+                policy,
+            )?;
             for CheckedOutput {
                 name,
                 shape,
                 valid_prefill_rows_only,
-            } in &function.finite
+            } in &slot.layout.finite
             {
                 // SAFETY: The provider and feature stay retained through this read.
                 let checked = unsafe { prediction.featureValueForName(name) }
@@ -725,7 +1283,7 @@ pub(crate) fn predict(
                     return Err(Error::Backend(format!(
                         "Core ML part {index} returned a value that is not finite in {name} \
                          ({}, positions {pos} to {}).",
-                        function.plan.function,
+                        slot.layout.name,
                         pos + tokens.len() - 1
                     )));
                 }
@@ -735,7 +1293,7 @@ pub(crate) fn predict(
                 role,
                 shape,
                 vocab,
-            }) = &function.output
+            }) = &slot.layout.output
             {
                 // SAFETY: The provider and its feature stay retained through subsequent calls.
                 let value = unsafe { prediction.featureValueForName(name) }
@@ -776,4 +1334,146 @@ pub(crate) fn predict(
         }
         Ok(None)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cache(blocks: usize) -> FeatureLayouts {
+        (0..blocks)
+            .map(|i| {
+                let name = format!("cache_{i}");
+                let layout =
+                    ArrayLayout::new(&name, DType::Float16, Some(vec![2, 1, 512, 8])).unwrap();
+                (name, layout)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn validates_every_block_and_counts_the_factory_states_once() {
+        let mut full = cache(4);
+        assert!(valid_full_cache(&full, 4, 512));
+        for blocks in 1..=4 {
+            assert!(has_cache_prefix(&full, &cache(blocks), blocks));
+        }
+        assert_eq!(full.values().map(|state| state.bytes).sum::<u64>(), 65_536);
+        let wrong = ArrayLayout::new("cache_2", DType::Float16, Some(vec![2, 1, 511, 8])).unwrap();
+        full.insert("cache_2".into(), wrong);
+        assert!(!valid_full_cache(&full, 4, 512));
+    }
+
+    #[test]
+    fn rejects_gaps_extra_states_and_changed_prefix_layouts() {
+        let full = cache(4);
+        assert!(!has_cache_prefix(&full, &cache(2), 1));
+        let mut short = cache(2);
+        let second = short.remove("cache_1").unwrap();
+        short.insert("cache_2".into(), second);
+        assert!(!has_cache_prefix(&full, &short, 2));
+        let mut short = cache(2);
+        let changed = ArrayLayout::new("cache_1", DType::Int32, Some(vec![2, 1, 512, 8])).unwrap();
+        short.insert("cache_1".into(), changed);
+        assert!(!has_cache_prefix(&full, &short, 2));
+    }
+
+    #[test]
+    fn background_errors_are_discarded_and_a_required_load_retries() {
+        use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+        let mut slot = ModelSlot::new("decode_16", Some((0, "decode")));
+        let (send, receive) = mpsc::channel();
+        assert!(
+            send.send(Err(Error::Backend("prefetch failed".into()).into()))
+                .is_ok()
+        );
+        slot.pending = Some(receive);
+
+        let invalid_path = Path::new(OsStr::from_bytes(b"\xff"));
+        let Err(LoadError::Other(Error::Invalid(message))) =
+            slot.get_or_load(invalid_path, &mut LoadWait::new(&|| Ok(())))
+        else {
+            panic!("the required load should have tried to open the supplied path");
+        };
+        assert!(message.starts_with("Core ML needs a UTF-8 path"));
+        assert!(slot.pending.is_none());
+    }
+
+    #[test]
+    fn waiting_expires_without_starting_a_second_load_and_unload_does_not_wait() {
+        let mut slot = ModelSlot::new("decode_16", Some((0, "decode")));
+        let (send, receive) = mpsc::channel();
+        slot.pending = Some(receive);
+        let Err(Error::Backend(message)) =
+            slot.wait_for_load(Instant::now(), &mut LoadWait::new(&|| Ok(())))
+        else {
+            panic!("an unfinished load must time out");
+        };
+        assert!(message.contains("decode_16"));
+        assert!(slot.pending.is_some());
+        slot.unload();
+        assert!(
+            send.send(Err(Error::Backend("late result".into()).into()))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn a_needed_function_leaves_the_queue_and_a_cleared_queue_is_harmless() {
+        use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+        let path = Path::new(OsStr::from_bytes(b"\xff"));
+        let queue = LoadQueue::default();
+        let mut wait = LoadWait::new(&|| Ok(()));
+        let mut slots = [(0, 16), (0, 24), (1, 24), (0, 32)].map(|(part, width)| {
+            ModelSlot::new(&format!("decode_{width}"), Some((part, "decode")))
+        });
+        for slot in &mut slots {
+            slot.enqueue(path, &queue);
+        }
+        let jobs = || -> Vec<(usize, String)> {
+            let loads = queue.0.lock().unwrap();
+            loads
+                .iter()
+                .map(|load| (load.report.unwrap().0, load.name.clone()))
+                .collect()
+        };
+        let expected = [
+            (0, "decode_16"),
+            (0, "decode_24"),
+            (1, "decode_24"),
+            (0, "decode_32"),
+        ]
+        .map(|(part, name)| (part, name.to_owned()));
+        assert_eq!(jobs(), expected);
+
+        // The slot loads its own function at once and the others keep their order.
+        assert!(matches!(
+            slots[2].get_or_load(path, &mut wait),
+            Err(LoadError::Other(Error::Invalid(_)))
+        ));
+        assert_eq!(jobs(), [&expected[..2], &expected[3..]].concat());
+
+        queue.clear();
+        assert!(matches!(
+            slots[3].get_or_load(path, &mut wait),
+            Err(LoadError::Other(Error::Invalid(_)))
+        ));
+        slots[0].unload();
+        assert!(slots[0].pending.is_none());
+    }
+
+    #[test]
+    fn only_contiguous_cache_workspace_charges_retained_prediction_states() {
+        let mut layout = PartLayout {
+            functions: Vec::new(),
+            segmented: false,
+            state_factory: false,
+            state_bytes: 512,
+        };
+        assert_eq!(layout.workspace(), 2_048);
+        layout.segmented = true;
+        assert_eq!(layout.workspace(), 0);
+    }
 }

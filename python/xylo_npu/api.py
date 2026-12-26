@@ -48,7 +48,9 @@ class StreamSession(Protocol):
     """A session whose runtime owns the token loop has `generate` in place of `prefill`,
     `decode_step` and `finish`. It calls `emit` with each selected ID except a stop ID, returns
     every selected ID, and lets an exception from `emit` end the generation. With `reusable`,
-    a second `load_artifact` keeps the loaded model and `generate` starts from an empty cache."""
+    a second `load_artifact` keeps the loaded model and `generate` starts from an empty cache.
+    The runtime calls an optional `prepare_to_keep` method before the first load when it
+    will keep the model between chats."""
 
     reusable: bool
 

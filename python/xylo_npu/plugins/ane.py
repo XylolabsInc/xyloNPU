@@ -90,7 +90,7 @@ def inspect_export(repo: str, root: Path, full: bool) -> dict:
     exports.verify(
         root, [*names, *layout.files] if full else names, layout.files, allow_empty=True
     )
-    return {
+    result = {
         "format": 1,
         "kind": "causal-lm",
         "source": layout.source,
@@ -100,13 +100,16 @@ def inspect_export(repo: str, root: Path, full: bool) -> dict:
         "block": layout.block,
         "partial_prefill": layout.partial_prefill,
         "state": True,
-        "state_bytes": None,  # Known only after Core ML opens both functions per part.
+        "state_bytes": None,  # Known after Core ML reads the function descriptions.
         "mask": layout.mask,
         "compute_units": COMPUTE_UNITS,
         "token_selection": "CPU argmax of FP16 logits"
         if layout.cpu_argmax()
         else "program token",
     }
+    if layout.cache_block is not None:
+        result["cache_block"] = layout.cache_block
+    return result
 
 
 def _raise(error: OSError) -> None:
@@ -265,6 +268,7 @@ class AneMock(MockSession):
 
 class AneModel:
     reusable = True
+    kept = False
 
     def __init__(self, root: Path, device: str):
         self.root, self.id = root, device
@@ -292,6 +296,9 @@ class AneModel:
             self.layout.workspace(),
         )
 
+    def prepare_to_keep(self) -> None:
+        self.kept = True
+
     def load_artifact(self, repo: str) -> None:
         if self.text is not None:
             return
@@ -306,6 +313,8 @@ class AneModel:
             native, plans = self._load_native(repo, budget)
             text = ExportText(self.root)
             self.native = native
+            if self.kept and self.layout.cache_block is not None:
+                native.prepare_ahead()
             print(
                 f"ane memory budget (bytes) {json.dumps(self.memory_budget(repo)._asdict())}",
                 file=sys.stderr,
@@ -351,6 +360,17 @@ class AneModel:
                 )
                 for part in self.layout.parts
             ]
+            options = (
+                {}
+                if self.layout.cache_block is None
+                else {
+                    "cache_block": self.layout.cache_block,
+                    "windows": [part.windows for part in self.layout.parts],
+                    "state_factories": [
+                        part.state_factory for part in self.layout.parts
+                    ],
+                }
+            )
             native = _core.Ane(
                 parts,
                 self.layout.context,
@@ -359,6 +379,7 @@ class AneModel:
                 self.layout.mask,
                 self.layout.rope,
                 partial_prefill=self.layout.partial_prefill,
+                **options,
             )
             try:
                 return native, native.load_artifact(repo)

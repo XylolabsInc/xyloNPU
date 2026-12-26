@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
-"""Build two small ML Programs with seeded random weights, using coremltools 9.0.
+"""Build small ML Programs with seeded random weights, using coremltools 9.0.
 
 Both keep state in the stock fixture. With --stateless-head the second part takes
 only hidden and has no state. With --weighted the stateless prefill adds FP16 row
 weights, and the first part returns infinity in hidden for token ID 0.
+With --blocks, each layer part shares its four 8-slot cache blocks across its functions.
+With --contiguous, the same layers use one cache and the same weighted head.
 
 Run in a separate Python 3.13 environment. The resulting export needs only Core ML.
 """
@@ -19,9 +21,10 @@ from tempfile import TemporaryDirectory
 import coremltools as ct
 import numpy as np
 from coremltools.converters.mil import Builder as mb
-from coremltools.converters.mil.mil import types
+from coremltools.converters.mil.mil import Function, Program, types
 
 CONTEXT, BLOCK, WIDTH = 32, 4, 256
+CACHE_BLOCK = 8
 WORDS = "abcdefghijklmnop"
 VOCAB = 2 + len(WORDS)
 
@@ -202,6 +205,222 @@ def padded_program(part, length, weights, fault):
 
 
 FAULTS = ("prefill-inf", "padded-prefill-inf", "decode-nan", "wrong-state", "bad-token")
+BLOCK_FAULTS = ("wrong-block-state", "wrong-factory-state", "missing-block-function")
+
+
+def cache_states(window, segmented):
+    if segmented:
+        return {
+            f"cache_{i}": mb.state_tensor_placeholder(
+                (2, 1, CACHE_BLOCK, 4), dtype=types.fp16
+            )
+            for i in range(window // CACHE_BLOCK)
+        }
+    return {
+        "cache": mb.state_tensor_placeholder(
+            (2, 1, CONTEXT + BLOCK - 1, 4), dtype=types.fp16
+        )
+    }
+
+
+def layer_body(main, pos, mask, states, weights, part, length, window, segmented):
+    if part == 0:
+        fresh = mb.cast(x=main, dtype="fp16")
+    else:
+        first = mb.slice_by_index(x=main, begin=[0, 0, 0, 0], end=[1, 1, 1, length])
+        marker = mb.cast(x=mb.reshape(x=first, shape=[1, length]), dtype="int32")
+        fresh = mb.cast(x=mb.add(x=mb.mod(x=marker, y=16), y=1), dtype="fp16")
+
+    caches = [mb.read_state(input=state) for state in states]
+    slots = CACHE_BLOCK if segmented else window
+    rows = [
+        mb.reshape(
+            x=mb.slice_by_index(x=cache, begin=[0, 0, 0, 0], end=[1, 1, slots, 1]),
+            shape=[slots],
+        )
+        for cache in caches
+    ]
+    past = rows[0] if len(rows) == 1 else mb.concat(values=rows, axis=0)
+    opened = mb.cast(x=mb.equal(x=mask, y=np.float16(0)), dtype="fp16")
+    visible_past = mb.reduce_sum(x=mb.mul(x=opened, y=past), axes=[3])
+    prefix = mb.matmul(x=fresh, y=np.triu(np.ones((length, length), dtype=np.float16)))
+    signal = mb.add(x=mb.reshape(x=visible_past, shape=[1, length]), y=prefix)
+    signal = mb.add(x=signal, y=mb.mul(x=fresh, y=np.float16(3)))
+
+    # The slot behind the rows written at the start of a block has never been
+    # written in this reply. Make stale state visible even though the attention
+    # mask hides it. Core ML may run this read after the write below, so the check
+    # must not look at a slot of this call.
+    first_slot = mb.equal(x=mb.mod(x=pos, y=CACHE_BLOCK), y=0)
+    behind = mb.add(x=pos, y=np.int32(length))
+    # Gather still runs away from a block start, where behind can be out of
+    # bounds. Use an already written slot for those calls.
+    probe = mb.select(cond=first_slot, a=behind, b=np.int32(0))
+    occupied = mb.not_equal(x=mb.gather(x=past, indices=probe), y=np.float16(0))
+    stale = mb.logical_and(x=first_slot, y=occupied)
+    signal = mb.select(cond=stale, a=np.float16(np.inf), b=signal)
+
+    local = mb.sub(x=pos, y=np.int32(window - slots))
+    updates = mb.tile(x=mb.reshape(x=fresh, shape=[1, 1, length, 1]), reps=[2, 1, 1, 4])
+    filled = mb.slice_update(
+        x=caches[-1],
+        update=updates,
+        begin=mb.concat(values=[[0, 0], local, [0]], axis=0),
+        end=mb.concat(
+            values=[[0, 0], mb.add(x=local, y=np.int32(length)), [0]], axis=0
+        ),
+        begin_mask=[True, True, False, True],
+        end_mask=[True, True, False, True],
+    )
+    mb.coreml_update_state(state=states[-1], value=filled)
+    features = mb.linear(
+        x=mb.tile(x=mb.expand_dims(x=fresh, axes=[-1]), reps=[1, 1, WIDTH]),
+        weight=weights,
+    )
+    hidden = mb.concat(values=[mb.expand_dims(x=signal, axes=[-1]), features], axis=2)
+    return mb.expand_dims(
+        x=mb.transpose(x=hidden, perm=[0, 2, 1]), axes=[2], name="hidden_out"
+    )
+
+
+def cache_layer(part, weights, segmented, fault):
+    program = Program()
+    inputs, outputs = {}, {}
+    main, role, dtype = (
+        ("ids", "ids", "int32") if part == 0 else ("hidden_in", "hidden", "fp16")
+    )
+    target = ct.target.macOS15
+    for window in range(
+        CACHE_BLOCK if segmented else CONTEXT, CONTEXT + 1, CACHE_BLOCK
+    ):
+        for phase, length in (("prefill", BLOCK), ("decode", 1)):
+            name = f"{phase}_{window}" if segmented else phase
+            hidden = [1, WIDTH, 1, length]
+            main_shape = [1, length] if part == 0 else hidden
+            mask = [1, 1, length, window]
+            inputs[name] = [
+                tensor(main, role, dtype, main_shape),
+                tensor("pos", "pos", "int32", [1]),
+                tensor("mask", "mask", "fp16", mask),
+            ]
+            outputs[name] = [tensor("hidden_out", "hidden", "fp16", hidden)]
+            if fault == "missing-block-function" and part == 1 and name == "decode_16":
+                continue
+            states = cache_states(window, segmented)
+            if fault == "wrong-block-state" and part == 1 and window == 16:
+                states["cache_2"] = states.pop("cache_1")
+            placeholders = {
+                main: mb.placeholder(
+                    main_shape, dtype=types.int32 if part == 0 else types.fp16
+                ),
+                "pos": mb.placeholder((1,), dtype=types.int32),
+                "mask": mb.placeholder(mask, dtype=types.fp16),
+                **states,
+            }
+            with Function(placeholders, opset_version=target) as fn:
+                fn.set_outputs(
+                    [
+                        layer_body(
+                            fn.inputs[main],
+                            fn.inputs["pos"],
+                            fn.inputs["mask"],
+                            [fn.inputs[state] for state in states],
+                            weights,
+                            part,
+                            length,
+                            window,
+                            segmented,
+                        )
+                    ]
+                )
+            program.add_function(name, fn)
+
+    if segmented:
+        width = (
+            CONTEXT - CACHE_BLOCK
+            if fault == "wrong-factory-state" and part == 1
+            else CONTEXT
+        )
+        states = cache_states(width, True)
+        seed = {"seed": mb.placeholder((1,), dtype=types.int32)}
+        with Function(seed | states, opset_version=target) as fn:
+            status = fn.inputs["seed"]
+            # Keep every state live through conversion. The backend only calls newState().
+            for name in states:
+                state = mb.read_state(input=fn.inputs[name])
+                first = mb.slice_by_index(x=state, begin=[0, 0, 0, 0], end=[1, 1, 1, 1])
+                status = mb.add(
+                    x=status, y=mb.cast(x=mb.reshape(x=first, shape=[1]), dtype="int32")
+                )
+            fn.set_outputs([mb.identity(x=status, name="state_ready")])
+        program.add_function("init_state", fn)
+    prefill, decode = (
+        (f"prefill_{CONTEXT}", f"decode_{CONTEXT}")
+        if segmented
+        else ("prefill", "decode")
+    )
+    program.export_as_multifunction = True
+    program.default_function_name = decode
+    model = ct.convert(program, minimum_deployment_target=target, skip_model_load=True)
+    return model, {
+        "prefill": prefill,
+        "decode": decode,
+        "input": main,
+        "output": "hidden_out",
+        "inputs": inputs,
+        "outputs": outputs,
+    }
+
+
+def build_cache_fixture(directory, segmented, fault):
+    directory.mkdir(parents=True)
+    rng = np.random.default_rng(926)
+    parts = []
+    for index in range(2):
+        weights = rng.uniform(-0.004, 0.004, (WIDTH - 1, WIDTH)).astype(np.float16)
+        model, part = cache_layer(index, weights, segmented, fault)
+        package = f"layer{index}.mlpackage"
+        model.save(str(directory / package))
+        part["package"] = package
+        if segmented:
+            part["state_factory"] = "init_state"
+        parts.append(part)
+    with TemporaryDirectory() as staging:
+        desc = ct.utils.MultiFunctionDescriptor()
+        weights = rng.uniform(-0.0001, 0.0001, (WIDTH, WIDTH)).astype(np.float16)
+        for phase, width in (("prefill", BLOCK), ("decode", 1)):
+            source = str(Path(staging) / f"{phase}.mlpackage")
+            padded_program(1, width, weights, None).save(source)
+            desc.add_function(source, "main", phase)
+        desc.default_function_name = "decode"
+        ct.utils.save_multifunction(desc, str(directory / "head.mlpackage"))
+    parts.append(
+        {
+            "package": "head.mlpackage",
+            "prefill": "prefill",
+            "decode": "decode",
+            "state": False,
+            "input": "hidden_in",
+            "output": "token",
+            "inputs": {
+                "prefill": [
+                    tensor("hidden_in", "hidden", "fp16", [1, WIDTH, 1, BLOCK]),
+                    tensor("last", "last", "fp16", [1, 1, 1, BLOCK]),
+                ],
+                "decode": [tensor("hidden_in", "hidden", "fp16", [1, WIDTH, 1, 1])],
+            },
+            "outputs": {
+                phase: [
+                    tensor("token", "token", "int32", [1]),
+                    tensor("logits", "logits", "fp16", [1, VOCAB]),
+                ]
+                for phase in ("prefill", "decode")
+            },
+        }
+    )
+    write_export(
+        directory, parts, weighted=True, cache_block=CACHE_BLOCK if segmented else None
+    )
 
 
 def build(directory, head=False, fault=None, weighted=False):
@@ -287,6 +506,10 @@ def build(directory, head=False, fault=None, weighted=False):
             )
         )
 
+    write_export(directory, parts, weighted)
+
+
+def write_export(directory, parts, weighted, cache_block=None):
     vocab = {"[UNK]": 0, "[EOS]": 1, **{word: i for i, word in enumerate(WORDS, 2)}}
     tokenizer = {
         "version": "1.0",
@@ -330,6 +553,8 @@ def build(directory, head=False, fault=None, weighted=False):
     if weighted:
         manifest["partial_prefill"] = True
         manifest["prefill_selection"] = "head_weighted"
+    if cache_block is not None:
+        manifest["cache_block"] = cache_block
     (directory / "ane.json").write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )
@@ -347,6 +572,20 @@ if __name__ == "__main__":
     parser.add_argument("directory", type=Path, help="new export directory")
     parser.add_argument("--stateless-head", action="store_true")
     parser.add_argument("--weighted", action="store_true")
-    parser.add_argument("--fault", choices=FAULTS)
+    caches = parser.add_mutually_exclusive_group()
+    caches.add_argument("--blocks", action="store_true")
+    caches.add_argument("--contiguous", action="store_true")
+    parser.add_argument("--fault", choices=FAULTS + BLOCK_FAULTS)
     args = parser.parse_args()
-    build(args.directory, args.stateless_head, args.fault, args.weighted)
+    if args.blocks or args.contiguous:
+        if (args.fault and not (args.blocks and args.fault in BLOCK_FAULTS)) or (
+            args.stateless_head or args.weighted
+        ):
+            parser.error(
+                "cache fixtures have a weighted head and only --blocks takes cache faults"
+            )
+        build_cache_fixture(args.directory, args.blocks, args.fault)
+    elif args.fault in BLOCK_FAULTS:
+        parser.error("cache faults need --blocks")
+    else:
+        build(args.directory, args.stateless_head, args.fault, args.weighted)
