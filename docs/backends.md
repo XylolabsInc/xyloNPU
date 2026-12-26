@@ -74,7 +74,9 @@ Suffix `-CoreML`. Native inference needs the `ane` Cargo feature, macOS 15 or la
 | Core ML with CPU and Neural Engine | Named prefill and decode functions, the KV cache and greedy token selection |
 | Host | Chat template, tokenization, token IDs, causal masks and positions |
 
-`run` and `serve` report each function's Core ML compute plan once when it loads, or explain why the plan is unavailable. The counts show preferred CPU or Neural Engine placement and count unknown operations separately. Constants with no preferred device are omitted.
+Set `XYLO_NPU_ANE_PLAN=1` to print Core ML compute plans on stderr during `run` or `serve`. For each function that loads, the report counts operations by the device Core ML prefers (CPU or Neural Engine) and counts unknown operations separately. It omits constants without a preferred device. If a plan is unavailable, the report gives the reason.
+
+Core ML compiles the function again for its plan and writes another copy of its weights. This can slow startup and use extra disk space on later starts, too.
 
 Format 1 requires `ane.json` with `kind` set to `causal-lm`, `state` set to `true`, and an ordered list of `.mlpackage` parts. Each stateful part shares one Core ML state between its named prefill and decode functions during a reply. A stateless part such as a separate output head declares `state: false` and takes the hidden tensor. A weighted prefill head also takes row weights. The runtime checks each declaration against the compiled functions and checks that their state layouts match. An embedding export such as `bge-m3-CoreML` needs a different backend.
 

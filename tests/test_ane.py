@@ -709,6 +709,7 @@ def serve_ane(request, monkeypatch, tmp_path):
             "set XYLO_NPU_ANE_FIXTURE to the generated Core ML fixture on macOS"
         )
     monkeypatch.setenv("XYLO_NPU_ANE_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("XYLO_NPU_ANE_PLAN", "1")
     return (
         Runtime(keep_loaded=True, exports={REPO: Path(fixture)}),
         ane.AneModel,
@@ -785,6 +786,7 @@ def test_native_state_and_context(monkeypatch, tmp_path, capfd):
             "set XYLO_NPU_ANE_FIXTURE to the generated Core ML fixture on macOS"
         )
     monkeypatch.setenv("XYLO_NPU_ANE_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("XYLO_NPU_ANE_PLAN", "1")
     runtime = Runtime(keep_loaded=True, exports={REPO: Path(fixture)})
     try:
         reply = runtime.chat(REPO, MESSAGES, max_new=6)
@@ -1086,6 +1088,7 @@ def test_native_partial_prefill_matches_decode_reference(monkeypatch, tmp_path, 
     data = json.loads(Path(prompts).read_text(encoding="utf-8"))
     report = json.loads(Path(results).read_text(encoding="utf-8"))
     monkeypatch.setenv("XYLO_NPU_ANE_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("XYLO_NPU_ANE_PLAN", "1")
     model = ane.AneModel(Path(fixture), ane.DEVICE)
     try:
         assert model.layout.partial_prefill

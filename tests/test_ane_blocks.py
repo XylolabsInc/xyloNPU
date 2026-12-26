@@ -33,6 +33,7 @@ def compiled_cache(monkeypatch, tmp_path_factory):
     monkeypatch.setenv(
         "XYLO_NPU_ANE_CACHE", str(tmp_path_factory.getbasetemp() / "block-model-cache")
     )
+    monkeypatch.setenv("XYLO_NPU_ANE_PLAN", "1")
 
 
 @pytest.fixture
@@ -76,6 +77,16 @@ def plans(stderr):
 
 def plan_keys(entries):
     return [(entry["part"], entry["function"], entry["phase"]) for entry in entries]
+
+
+@pytest.mark.parametrize("export_index", [0, 1], ids=["blocks", "contiguous"])
+def test_native_load_no_compute_plan_unless_asked(
+    cache_exports, export_index, monkeypatch, capfd
+):
+    monkeypatch.delenv("XYLO_NPU_ANE_PLAN")
+    with loaded(cache_exports[export_index]) as model:
+        reply(model, [2], CONTEXT)
+    assert "ane Core ML plan" not in capfd.readouterr().err
 
 
 def test_native_blocks_match_every_border_and_context_end(cache_exports):

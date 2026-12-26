@@ -319,10 +319,11 @@ class AneModel:
                 f"ane memory budget (bytes) {json.dumps(self.memory_budget(repo)._asdict())}",
                 file=sys.stderr,
             )
-            print(
-                f"ane Core ML plan ({COMPUTE_UNITS}) {json.dumps(plans)}",
-                file=sys.stderr,
-            )
+            if plans:
+                print(
+                    f"ane Core ML plan ({COMPUTE_UNITS}) {json.dumps(plans)}",
+                    file=sys.stderr,
+                )
             if self.layout.cpu_argmax():
                 print(
                     "ane selects tokens on the CPU from FP16 logits.", file=sys.stderr

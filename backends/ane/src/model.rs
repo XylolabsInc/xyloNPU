@@ -28,6 +28,7 @@ use crate::{
     ComputePlan, FunctionPair, FunctionSpec, InputPolicy, LoadError, LoadResult, Part, TensorSpec,
     file_url, framework_error, framework_message,
     limits::{MAX_FEATURES, tensor_bytes},
+    plan::plan_requested,
     prompt::Phase,
     tensors::{Buffer, DType, Role, all_finite, array, cpu_argmax, dimensions},
 };
@@ -442,7 +443,8 @@ impl FunctionSlot {
 
 struct LoadedModel {
     model: Retained<MLModel>,
-    plan: ComputePlan,
+    function: String,
+    plan: Option<ComputePlan>,
 }
 
 // SAFETY: Apple permits using an MLModel on different threads with serialized
@@ -572,7 +574,7 @@ impl ModelSlot {
     }
 
     fn plan(&self) -> Option<&ComputePlan> {
-        self.loaded.as_ref().map(|loaded| &loaded.plan)
+        self.loaded.as_ref()?.plan.as_ref()
     }
 
     /// Start loading if needed. Return whether an attempt already started.
@@ -685,11 +687,18 @@ fn load_model(
                 })?;
             (config, model)
         };
-        let plan = ComputePlan::load(&url, &config, name, report.is_some());
-        if let Some((part, phase)) = report {
+        // Core ML compiles a function a second time for its plan, with a copy of
+        // the weights, so the plan is loaded only on request.
+        let plan =
+            plan_requested().then(|| ComputePlan::load(&url, &config, name, report.is_some()));
+        if let (Some(plan), Some((part, phase))) = (&plan, report) {
             plan.report(part, phase);
         }
-        Ok(LoadedModel { model, plan })
+        Ok(LoadedModel {
+            model,
+            function: name.to_owned(),
+            plan,
+        })
     })
 }
 
@@ -1229,7 +1238,7 @@ impl Function {
             Err(error) => {
                 self.last_failed_inputs = Some(inputs);
                 Err(framework_error(
-                    &format!("predict with {}", loaded.plan.function),
+                    &format!("predict with {}", loaded.function),
                     &error,
                 ))
             }

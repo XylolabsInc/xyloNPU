@@ -18,6 +18,11 @@ use serde_json::json;
 
 const BACKGROUND_PLAN_TIMEOUT: Duration = Duration::from_secs(15);
 
+/// Set `XYLO_NPU_ANE_PLAN=1` to count operations by their preferred device.
+pub(crate) fn plan_requested() -> bool {
+    std::env::var_os("XYLO_NPU_ANE_PLAN").is_some_and(|value| value == "1")
+}
+
 #[derive(Default)]
 pub struct OperationCounts {
     pub cpu: usize,
