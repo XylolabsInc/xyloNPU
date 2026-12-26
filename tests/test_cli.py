@@ -35,6 +35,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(
             devices,
             {
+                "ane": ["mock:0"],
                 "aries": ["mock:0"],
                 "dx-m1": ["mock:0"],
                 "qcs6490": ["mock:0"],
@@ -42,6 +43,7 @@ class CliTests(unittest.TestCase):
             },
         )
         for suffix, backend in [
+            ("CoreML", "ane"),
             ("DEEPX", "dx-m1"),
             ("Mobilint-ARIES", "aries"),
             ("QC", "qcs6490"),

@@ -26,6 +26,7 @@ impl Default for Catalog {
             ("-tt-model".into(), "tensix".into()),
             ("-DEEPX".into(), "dx-m1".into()),
             ("-Mobilint-ARIES".into(), "aries".into()),
+            ("-CoreML".into(), "ane".into()),
             ("-QC".into(), "qcs6490".into()),
         ]))
     }
@@ -77,7 +78,12 @@ impl Catalog {
             })
             .ok_or_else(|| Error::Invalid(format!("unrecognized export suffix for {repo}")))?;
         let base = name.strip_suffix("-Strata-tt-model").unwrap_or(base);
-        if self.0.keys().any(|suffix| base.ends_with(suffix)) {
+        // CoreML used to be part of an ordinary model name for other backends.
+        if self
+            .0
+            .keys()
+            .any(|suffix| (backend == "ane" || suffix != "-CoreML") && base.ends_with(suffix))
+        {
             return Err(Error::Invalid(format!(
                 "ambiguous export suffixes for {repo}"
             )));
@@ -113,6 +119,7 @@ mod tests {
             ("org/m-Tenstorrent-Tensix", "tensix"),
             ("org/m-DEEPX", "dx-m1"),
             ("org/m-Mobilint-ARIES", "aries"),
+            ("org/m-CoreML", "ane"),
             ("org/m-QC", "qcs6490"),
         ] {
             assert!(matches!(

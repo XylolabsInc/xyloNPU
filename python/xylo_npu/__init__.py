@@ -105,9 +105,14 @@ class Runtime:
                 if keys
                 else ()
             )
-            backends.append(
-                {"backend": name, "suffixes": keys, "devices": list(devices)}
-            )
+            row = {"backend": name, "suffixes": keys, "devices": list(devices)}
+            if (
+                not devices
+                and plugin.unavailable_reason
+                and (reason := plugin.unavailable_reason(self.mode))
+            ):
+                row["reason"] = reason
+            backends.append(row)
         return {"mode": self.mode, "features": list(FEATURES), "backends": backends}
 
     def _route(self, repo: str, *, inspect_only: bool = False):
@@ -119,6 +124,15 @@ class Runtime:
         if local is not None and plugin.inspect_export:
             artifact = plugin.inspect_export(repo, local, inspect_only)
         devices = [d for d in plugin.inventory(repo, self.mode, local) if d.strip()]
+        reason = (
+            plugin.unavailable_reason(self.mode)
+            if not devices and plugin.unavailable_reason
+            else None
+        )
+        if reason and not inspect_only:
+            raise RuntimeError(
+                f"no available {plugin.name} device for {repo}. {reason}"
+            )
         route = None
         if devices or not inspect_only:
             route = self._catalog.resolve(repo, [(plugin.name, d) for d in devices])
@@ -132,6 +146,8 @@ class Runtime:
         }
         if artifact is not None:
             result["artifact"] = artifact
+        if reason:
+            result["reason"] = reason
         return route, local, result
 
     def _check(self, repo: str, *, require_device: bool):

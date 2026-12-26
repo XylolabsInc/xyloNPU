@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
+
+[package]
+name = "xylo-npu-ane"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+xylo-npu-core.workspace = true
+block2 = "0.6.2"
+half = "2.7.1"
+objc2 = "0.6.5"
+objc2-core-ml = { version = "0.3.2", default-features = false, features = [
+    "block2", "MLCPUComputeDevice", "MLComputeDeviceProtocol", "MLComputePlan",
+    "MLComputePlanDeviceUsage", "MLDictionaryFeatureProvider", "MLFeatureDescription",
+    "MLFeatureProvider", "MLFeatureType", "MLFeatureValue", "MLModel", "MLModelAsset", "MLModelConfiguration",
+    "MLModelDescription", "MLModelStructure", "MLModelStructureProgram",
+    "MLModelStructureProgramBlock", "MLModelStructureProgramFunction",
+    "MLModelStructureProgramOperation", "MLModel_MLComputeDevice", "MLModel_MLModelCompilation",
+    "MLModel_MLState", "MLMultiArray", "MLMultiArrayShapeConstraint", "MLMultiArrayShapeConstraintType",
+    "MLMultiArrayConstraint", "MLNeuralEngineComputeDevice", "MLPredictionOptions", "MLState",
+    "MLStateConstraint",
+] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "NSArray", "NSDictionary", "NSEnumerator", "NSError", "NSObjCRuntime", "NSObject", "NSProcessInfo",
+    "NSString", "NSURL", "NSValue",
+] }

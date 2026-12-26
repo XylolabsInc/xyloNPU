@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc. -->
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-label="xyloNPU: one LLM runtime for NPUs (DEEPX DX-M1, Mobilint ARIES, Tenstorrent Tensix, QCS6490 DragonWing)">
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-label="xyloNPU: one LLM runtime for NPUs (DEEPX DX-M1, Mobilint ARIES, Tenstorrent Tensix, QCS6490 DragonWing, Apple Neural Engine)">
   <rect x="0.5" y="0.5" width="1279" height="319" rx="12" fill="#f6f8fa" stroke="#d1d9e0"/>
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
     <text x="60" y="165" font-size="100" font-weight="700" letter-spacing="-2" fill="#1f2328">xylo<tspan fill="#0969da">NPU</tspan></text>
@@ -8,21 +8,25 @@
     <rect x="604" y="36" width="168" height="248" fill="#ffffff" stroke="#1f2328" stroke-width="2"/>
     <text x="688" y="152" font-size="28" font-weight="700" text-anchor="middle" fill="#1f2328">Rust</text>
     <text x="688" y="188" font-size="28" font-weight="700" text-anchor="middle" fill="#1f2328">scheduler</text>
-    <rect x="836" y="36" width="384" height="53" fill="#ffffff" stroke="#1f2328" stroke-width="2"/>
-    <text x="856" y="72.5" font-size="29" font-weight="700" fill="#1f2328">DEEPX DX-M1</text>
-    <path d="M784 62.5H824" stroke="#0969da" stroke-width="4"/>
-    <path d="M773 62.5l14 -8v16zM835 62.5l-14 -8v16z" fill="#0969da"/>
-    <rect x="836" y="101" width="384" height="53" fill="#ffffff" stroke="#1f2328" stroke-width="2"/>
-    <text x="856" y="137.5" font-size="29" font-weight="700" fill="#1f2328">Mobilint ARIES</text>
-    <path d="M784 127.5H824" stroke="#0969da" stroke-width="4"/>
-    <path d="M773 127.5l14 -8v16zM835 127.5l-14 -8v16z" fill="#0969da"/>
-    <rect x="836" y="166" width="384" height="53" fill="#ffffff" stroke="#1f2328" stroke-width="2"/>
-    <text x="856" y="202.5" font-size="29" font-weight="700" fill="#1f2328">Tenstorrent Tensix</text>
-    <path d="M784 192.5H824" stroke="#0969da" stroke-width="4"/>
-    <path d="M773 192.5l14 -8v16zM835 192.5l-14 -8v16z" fill="#0969da"/>
-    <rect x="836" y="231" width="384" height="53" fill="#ffffff" stroke="#1f2328" stroke-width="2"/>
-    <text x="856" y="267.5" font-size="29" font-weight="700" fill="#1f2328">QCS6490 DragonWing</text>
-    <path d="M784 257.5H824" stroke="#0969da" stroke-width="4"/>
-    <path d="M773 257.5l14 -8v16zM835 257.5l-14 -8v16z" fill="#0969da"/>
+    <rect x="836" y="36" width="384" height="44" fill="#ffffff" stroke="#1f2328" stroke-width="2"/>
+    <text x="856" y="68" font-size="29" font-weight="700" fill="#1f2328">DEEPX DX-M1</text>
+    <path d="M784 58H824" stroke="#0969da" stroke-width="4"/>
+    <path d="M773 58l14 -8v16zM835 58l-14 -8v16z" fill="#0969da"/>
+    <rect x="836" y="87" width="384" height="44" fill="#ffffff" stroke="#1f2328" stroke-width="2"/>
+    <text x="856" y="119" font-size="29" font-weight="700" fill="#1f2328">Mobilint ARIES</text>
+    <path d="M784 109H824" stroke="#0969da" stroke-width="4"/>
+    <path d="M773 109l14 -8v16zM835 109l-14 -8v16z" fill="#0969da"/>
+    <rect x="836" y="138" width="384" height="44" fill="#ffffff" stroke="#1f2328" stroke-width="2"/>
+    <text x="856" y="170" font-size="29" font-weight="700" fill="#1f2328">Tenstorrent Tensix</text>
+    <path d="M784 160H824" stroke="#0969da" stroke-width="4"/>
+    <path d="M773 160l14 -8v16zM835 160l-14 -8v16z" fill="#0969da"/>
+    <rect x="836" y="189" width="384" height="44" fill="#ffffff" stroke="#1f2328" stroke-width="2"/>
+    <text x="856" y="221" font-size="29" font-weight="700" fill="#1f2328">QCS6490 DragonWing</text>
+    <path d="M784 211H824" stroke="#0969da" stroke-width="4"/>
+    <path d="M773 211l14 -8v16zM835 211l-14 -8v16z" fill="#0969da"/>
+    <rect x="836" y="240" width="384" height="44" fill="#ffffff" stroke="#1f2328" stroke-width="2"/>
+    <text x="856" y="272" font-size="29" font-weight="700" fill="#1f2328">Apple Neural Engine</text>
+    <path d="M784 262H824" stroke="#0969da" stroke-width="4"/>
+    <path d="M773 262l14 -8v16zM835 262l-14 -8v16z" fill="#0969da"/>
   </g>
 </svg>

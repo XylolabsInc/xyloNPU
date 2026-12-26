@@ -87,6 +87,12 @@ class Plugin:
     # For hybrid placement: what each side computes, for the CLI to print.
     npu_work: str | None = None
     host_work: str | None = None
+    fetch_manifest: tuple[str, ...] = ("MANIFEST", "MANIFEST.json")
+    unavailable_reason: Callable[[Mode], str | None] | None = None
+    # Optional manifest-driven fetch with literal filenames.
+    fetch_files: (
+        Callable[[str, Sequence[str] | None, str | None, Path | None], Path] | None
+    ) = None
 
 
 def unavailable(name: str, *suffixes: str) -> Plugin:

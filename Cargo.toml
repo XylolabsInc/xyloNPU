@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
 [workspace]
-members = ["core", "bindings", "backends/aries", "backends/dxm1"]
+members = ["core", "bindings", "backends/ane", "backends/aries", "backends/dxm1"]
 # Vendor runtimes build only where a backend is requested.
 default-members = ["core"]
 resolver = "3"

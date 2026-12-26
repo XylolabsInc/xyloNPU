@@ -4,7 +4,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg">
-    <img src="assets/hero-light.svg" alt="xyloNPU: one LLM runtime for NPUs (DEEPX DX-M1, Mobilint ARIES, Tenstorrent Tensix, QCS6490 DragonWing)" width="100%">
+    <img src="assets/hero-light.svg" alt="xyloNPU: one LLM runtime for NPUs (DEEPX DX-M1, Mobilint ARIES, Tenstorrent Tensix, QCS6490 DragonWing, Apple Neural Engine)" width="100%">
   </picture>
 </p>
 
@@ -20,11 +20,14 @@
   <a href="docs/backends.md#mobilint-aries"><img src="https://img.shields.io/badge/Mobilint%20ARIES-0969da" alt="Mobilint ARIES"></a>
   <a href="docs/backends.md#tenstorrent-tensix"><img src="https://img.shields.io/badge/Tenstorrent%20Tensix-0969da" alt="Tenstorrent Tensix"></a>
   <a href="docs/backends.md#qcs6490-dragonwing"><img src="https://img.shields.io/badge/QCS6490%20DragonWing-0969da" alt="QCS6490 DragonWing"></a>
+  <a href="docs/backends.md#apple-neural-engine"><img src="https://img.shields.io/badge/Apple%20Neural%20Engine-0969da" alt="Apple Neural Engine"></a>
 </p>
 
-xyloNPU runs text generation from Hugging Face model exports, with backends for DEEPX DX-M1, Mobilint ARIES, Tenstorrent Tensix and QCS6490 DragonWing. The end of the Hugging Face repo name (such as `-DEEPX`) picks the backend. Use it from the command line, from Python, or through a local OpenAI-style chat server.
+xyloNPU runs text generation from Hugging Face model exports, with backends for DEEPX DX-M1, Mobilint ARIES, Tenstorrent Tensix, QCS6490 DragonWing and Apple Neural Engine. The end of the Hugging Face repo name (such as `-DEEPX`) picks the backend. Use it from the command line, from Python, or through a local OpenAI-style chat server.
 
 Whole models run on Mobilint ARIES (the MLA100 card), DEEPX DX-M1 and Tenstorrent cards, one card at a time. On MLA100 and DX-M1 the NPU does the matrix projections and the LM head, and the host does the rest of each step, including attention over the KV cache ([split](docs/backends.md)). QCS6490 is mock only.
+
+The optional `ane` backend runs stateful `-CoreML` language model exports on macOS 15 or later. Native use requires a Neural Engine in Core ML's device list. Core ML assigns operations to the CPU and Neural Engine. See [Mac setup](docs/agent-quickstart.md#mac-setup).
 
 ## Quickstart with agents
 
@@ -74,6 +77,7 @@ xylo-npu serve --model Xylolabs/Qwen3-1.7B-Mobilint-ARIES
 | [Mobilint ARIES](docs/backends.md#mobilint-aries) | `-Mobilint-ARIES` | yes | build option | build option |
 | [Tenstorrent Tensix](docs/backends.md#tenstorrent-tensix) | `-Tenstorrent-Tensix` | no | ttsim | yes |
 | [QCS6490 DragonWing](docs/backends.md#qcs6490-dragonwing) | `-QC` | yes | no | no |
+| [Apple Neural Engine](docs/backends.md#apple-neural-engine) | `-CoreML` | yes | no | macOS build option |
 
 For `-tt-model` bundles xyloNPU only checks the metadata.
 
@@ -102,4 +106,4 @@ xyloNPU also parsed 132 `-QC` export manifests without a device. It accepted all
 
 ## Trademarks
 
-Independent community projects; not affiliated with, endorsed by, or sponsored by Tenstorrent Inc., DEEPX Co., Ltd., Mobilint, Inc., or Qualcomm Incorporated. Tenstorrent, Tensix, Blackhole, Wormhole, DEEPX, DX-M1, Mobilint, ARIES, Qualcomm, Dragonwing, and Hexagon are trademarks or registered trademarks of their respective owners.
+This independent community project has no affiliation with, endorsement from, or sponsorship by Tenstorrent Inc., DEEPX Co., Ltd., Mobilint, Inc., Qualcomm Incorporated, or Apple Inc. Tenstorrent, Tensix, Blackhole, Wormhole, DEEPX, DX-M1, Mobilint, ARIES, Qualcomm, Dragonwing, Hexagon, Apple, and Core ML are trademarks or registered trademarks of their respective owners.

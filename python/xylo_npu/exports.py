@@ -70,6 +70,24 @@ def fetch(
     )
 
 
+def fetch_file(
+    repo: str,
+    name: str,
+    *,
+    revision: str | None = None,
+    local_dir: Path | None = None,
+) -> Path:
+    """Download one literal Hub path and preserve its snapshot path."""
+    hub = _hub()
+    if hub is None:
+        raise RuntimeError("fetching needs the huggingface_hub package")
+    return Path(
+        hub.hf_hub_download(
+            repo, relative(name), revision=revision, local_dir=local_dir
+        )
+    )
+
+
 def relative(name: str) -> str:
     """Require one canonical, portable, snapshot-relative path."""
     if (
@@ -169,7 +187,13 @@ def digests(
     return table
 
 
-def verify(root: Path, paths: Iterable[str], table: Digests | None = None) -> None:
+def verify(
+    root: Path,
+    paths: Iterable[str],
+    table: Digests | None = None,
+    *,
+    allow_empty: bool = False,
+) -> None:
     """Stream checksums over selected files only, once per path."""
     if table is None:
         table = digests(root)
@@ -183,7 +207,7 @@ def verify(root: Path, paths: Iterable[str], table: Digests | None = None) -> No
             raise ValueError(
                 f"{rel} has the wrong size ({actual} bytes, expected {size})"
             )
-        if not actual:
+        if not actual and not allow_empty:
             raise ValueError(f"empty artifact {rel}")
         with path.open("rb") as f:
             if hashlib.file_digest(f, "sha256").hexdigest() != sha:

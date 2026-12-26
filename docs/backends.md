@@ -5,7 +5,7 @@
 
 The suffix of the repo name picks the backend. [Usage](usage.md#modes) explains the mock, simulator and card modes.
 
-Without a downloaded export, `--mock` gives a fixed reply for DX-M1, ARIES and QCS6490. The notes below say what it does with one.
+Without a downloaded export, `--mock` gives a fixed reply for DX-M1, ARIES, QCS6490 and Apple Neural Engine. The notes below say what it does with one.
 
 ## DEEPX DX-M1
 
@@ -65,6 +65,33 @@ Suffix `-QC`. Mock only. With a downloaded export, it reads the QNN runner's `ma
 
 `doctor` also verifies the ONNX contexts, their `.bin` files, the split LM head and `qnn_multipd.py` if the export has one. It never runs that script.
 
+## Apple Neural Engine
+
+Suffix `-CoreML`. Native inference needs the `ane` Cargo feature, macOS 15 or later, and a Neural Engine in Core ML's device list. A default build can inspect the export and run `--mock` on Linux or macOS. The backend has no simulator.
+
+| Runs on | Work |
+| --- | --- |
+| Core ML with CPU and Neural Engine | Named prefill and decode functions, the KV cache and greedy token selection |
+| Host | Chat template, tokenization, token IDs, causal masks and positions |
+
+On load, `run` and `serve` report each function's Core ML compute plan or explain why it is unavailable. The counts show preferred CPU or Neural Engine placement and count unknown operations separately. Constants with no preferred device are omitted.
+
+Format 1 requires `ane.json` with `kind` set to `causal-lm`, `state` set to `true`, and an ordered list of `.mlpackage` parts. Each stateful part shares one Core ML state between its named prefill and decode functions during a reply. A stateless part such as a separate output head declares `state: false` and takes the hidden tensor. A weighted prefill head also takes row weights. The runtime checks each declaration against the compiled functions and checks that their state layouts match. An embedding export such as `bge-m3-CoreML` needs a different backend.
+
+Each function can declare its tensor names, roles, types and shapes in `inputs` and `outputs`. Runtime inputs can be token IDs, positions, causal masks, write matrices and rotary values. Rotary values use `rope_theta` and `head_dim` from the manifest. With `mask` set to `through`, each row opens slots through its own token for a write matrix. With `before`, each row opens only slots before the first position for a slice write. The backend also accepts `write` and `slice` as aliases. Older exports with the standard names use `through` by default.
+
+With `partial_prefill: true` and `prefill_selection: head_weighted`, the backend pads a short final block and the prefill head selects the first token. The layer parts return the full hidden block. The head's FP16 `last` input has shape `[1, 1, 1, block]`, with weight one at the last valid row and zero elsewhere. A head that can receive non-finite padding must mask those rows before weighting. In older exports, decode consumes the tokens after the full prefill blocks, including the last prompt token.
+
+The backend checks the valid prefill hidden rows, all decode hidden values and all returned FP16 logits for finite values. Each reply starts with fresh KV state. Each loaded function retains its latest prediction resources until they are replaced or the model is released. The backend takes the program's Int32 token or uses CPU argmax, which `doctor` reports. It checks IDs against the logits vocabulary and refuses generated and stop IDs missing from the tokenizer.
+
+`doctor` checks manifest limits, declared sizes and SHA-256 digests, and paths in each package's `Manifest.json`. The manifests have a 1 MiB limit each. The file limit is 8 GiB, with 128 MiB for each tokenizer JSON file and 1 MiB for the chat template. Tensors have fixed shapes with rank at most eight, at most 1,048,576 entries per axis and at most 2 GiB each.
+
+If Core ML refuses a cached compiled package, the backend tries once to rebuild that entry from the export. Rebuilding needs write access to the cache.
+
+The preflight budget estimates package bytes and the tensors declared in `ane.json`. It shows zero KV bytes with `state_bytes: null` until Core ML can describe the compiled state. The runtime reads both functions' compiled descriptions. The KV budget covers the active reply's state. The workspace budget covers input and output tensors, client output backings, states retained from completed or failed calls, rotary frequencies and reply IDs. The sum including package bytes must fit within physical memory and the 64 GiB cap before loading the models or allocating the runtime's buffers and state. The budget printed by `run` and `serve` reports these byte counts. Core ML manages compiler memory, internal workspace and storage padding separately.
+
+Packages compile on the first load. The cache lives under `~/Library/Caches/xylo-npu/ane` or `XYLO_NPU_ANE_CACHE` when set. Each architecture and macOS version has a separate directory of entries named for their source package hashes. An entry with an incomplete directory layout is rebuilt.
+
 ## Native features
 
 The `aries` and `dxm1` features are off by default and need Rust 1.100 or newer. They build against aries-open-runtime v0.5.0 and dx-open-runtime v0.4.0. This runs a small model on the ARIES simulator:
@@ -74,6 +101,8 @@ MATURIN_PEP517_ARGS="--features aries,dxm1" uv pip install --reinstall-package x
 xylo-npu fetch Xylolabs/Qwen3.5-0.8B-Mobilint-ARIES
 xylo-npu run Xylolabs/Qwen3.5-0.8B-Mobilint-ARIES "What is 2+2?" --sim
 ```
+
+The `ane` feature is off by default and links Core ML on macOS. See [Mac setup](agent-quickstart.md#mac-setup).
 
 ## Writing a plugin
 

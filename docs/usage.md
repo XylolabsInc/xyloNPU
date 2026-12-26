@@ -11,7 +11,7 @@ Install xyloNPU with the [README](../README.md) first.
 | --- | --- |
 | `--mock` | Scripted token IDs. No model math |
 | `--sim` | A vendor runtime's host simulator: ARIES, or Tensix with a ttsim worker |
-| neither | A card: MLA100, DX-M1 or a Tenstorrent chip |
+| neither | MLA100, DX-M1, a Tenstorrent chip or Core ML on macOS |
 
 A session that reports a different placement from the one you asked for is refused before any weights load.
 
@@ -28,6 +28,20 @@ xylo-npu run Xylolabs/Qwen3-1.7B-Mobilint-ARIES "Hello"
 The text prints as it is generated. `resolve` and `run` then say on stderr which work the NPU did and which the host did. With `--json`, `placement` is `on_device` when the whole model runs on the card and `hybrid` when it is split. [Backends](backends.md) has the split for each chip.
 
 One process can use a card at a time. `resolve` and `doctor` look for the device node and never open it.
+
+## Run a Core ML export on a Mac
+
+Use [Mac setup](agent-quickstart.md#mac-setup) to install the `ane` build and the `exports` extra. Set `repo` to the export's repo ID and `export_dir` to the directory containing `ane.json`.
+
+```sh
+repo=example/chat-CoreML
+export_dir=/path/to/local/export
+xylo-npu doctor "$repo" --path "$export_dir"
+xylo-npu run "$repo" "Hello" --path "$export_dir" --max-new 32
+xylo-npu serve --model "$repo" --path "$repo=$export_dir"
+```
+
+`doctor` verifies `ane.json` and the files it lists. It reports when native Core ML is unavailable. On a Mac the first `run` or chat request compiles uncached packages and prints each function's preferred placement or the reason its compute plan is unavailable.
 
 ## Chat server
 
@@ -49,6 +63,8 @@ The stream ends with `data: [DONE]`. Leave out `"stream":true` to get one JSON r
 The server listens on loopback and handles one text chat at a time with greedy decoding. It accepts `max_completion_tokens` or `max_tokens`, and rejects fields it doesn't know. `--model` names a model to serve and can be repeated; `--path REPO=PATH` points one at local files. The server resolves every model before it starts. A downloaded ARIES pack takes a single user message, with no system prompt or earlier turns.
 
 With an MLA100 or DX-M1 export, the first request loads the model, and it stays on the card for later requests. A request for another `--model` replaces it. If a run fails, the server drops the model and loads it again for the next request. The server notices a client that disconnects only while it streams; other replies run to their token limit. Stop the server with Ctrl-C or `kill` to free the card. `serve` has no `--tensix` option, so it cannot open a Tenstorrent chip.
+
+Core ML also keeps the loaded model between requests. Each reply gets fresh state, including the first request after a streaming client disconnects. Stop the server the same way to release the models.
 
 ## Downloaded exports
 
@@ -77,12 +93,13 @@ What `--path` should point at:
 | DEEPX | The directory with `MANIFEST.json`, `pack/` and `graphs/`. `doctor` also takes a single `.dxnn` file |
 | Tensix | A packed variant such as `bfp4-packed/`, a directory whose `manifest.json` lists SHA-256 digests, or a `-tt-model` bundle. A bundle holds metadata only; its weights are a separate download |
 | QC | The directory with `MANIFEST` and the QNN `manifest.json` |
+| Core ML | The directory with `ane.json`, its `.mlpackage` parts and the tokenizer |
 
 ## Commands and output
 
 | Command | What it does |
 | --- | --- |
-| `run REPO [PROMPT]` | Generates one reply. Reads the prompt from stdin if you leave it out. `--max-new 1` stops after prefill |
+| `run REPO [PROMPT]` | Generates one reply. Reads the prompt from stdin if you leave it out. `--max-new 1` selects one token after consuming the entire prompt |
 | `serve` | Starts the chat server |
 | `resolve REPO` | Picks a device and checks its health and memory plan. `--catalog` matches the suffix only |
 | `doctor [REPO]` | Lists the backends, or checks a downloaded export. An empty `devices` list means nothing can run in that mode; Tensix lists a chip only with `--tensix` |

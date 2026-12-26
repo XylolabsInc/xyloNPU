@@ -66,7 +66,9 @@ def _parser() -> Parser:
     run = commands.add_parser("run", help="generate one reply")
     run.add_argument("repo")
     run.add_argument("prompt", nargs="?", help="defaults to stdin")
-    run.add_argument("--max-new", type=int)
+    run.add_argument(
+        "--max-new", type=int, help="limit generated token IDs, including a stop ID"
+    )
     resolve = commands.add_parser(
         "resolve", help="check placement, budget and local export"
     )
@@ -75,7 +77,9 @@ def _parser() -> Parser:
         "--catalog", action="store_true", help="match only the suffix, without a device"
     )
     doctor = commands.add_parser(
-        "doctor", help="inspect plugins or check a full local export"
+        "doctor",
+        help="list available devices or validate a local export",
+        description="Native Core ML requires an ane build, macOS 15 or later, and a Neural Engine.",
     )
     doctor.add_argument("repo", nargs="?")
     serve = commands.add_parser("serve", help="serve local chat completions")
@@ -133,8 +137,16 @@ def _explain(info: dict) -> None:
 def _execute(args) -> None:
     if args.command == "fetch":
         plugin = Runtime().plugin(args.repo)
-        manifest = ("MANIFEST", "MANIFEST.json")
+        manifest = plugin.fetch_manifest
         revision = args.revision
+        if plugin.fetch_files and not args.include:
+            path = plugin.fetch_files(args.repo, args.file, revision, args.local_dir)
+            print(
+                json.dumps({"repo": args.repo, "path": str(path)})
+                if args.json
+                else path
+            )
+            return
         if args.include:
             files = Files(tuple(args.include))
         elif args.file:

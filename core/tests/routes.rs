@@ -9,7 +9,9 @@ fn published_names_select_one_backend_and_the_first_eligible_device() {
     for (id, name) in [
         ("Qwen3.5-0.8B-Mobilint-ARIES", "aries"),
         ("Qwen3-0.6B-DEEPX", "dx-m1"),
+        ("example-CoreML-DEEPX", "dx-m1"),
         ("Llama-3.2-1B-Instruct-QC", "qcs6490"),
+        ("example-CoreML", "ane"),
         ("Qwen3-8B-Tenstorrent-Tensix", "tensix"),
         ("gpt-oss-20b-tt-model", "tensix"),
         ("hydra-1-flash-Strata-tt-model", "tensix"),
@@ -36,6 +38,8 @@ fn reject_stacked_or_partial_suffixes_and_invalid_components() {
     catalog.register("-Other", "plugin").unwrap();
     for repo in [
         "o/m-QC-DEEPX",
+        "o/m-QC-CoreML",
+        "o/m-coreml",
         "o/m-DEEPX-QC",
         "o/m-QC-Strata-tt-model",
         "o/m-DEEPX-DEEPX",

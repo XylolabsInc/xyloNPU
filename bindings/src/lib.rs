@@ -28,7 +28,11 @@ fn to_python(error: Error) -> PyErr {
 }
 
 /// Run a native session's own token loop with a Python callback.
-#[cfg(any(feature = "aries", feature = "dxm1"))]
+#[cfg(any(
+    feature = "aries",
+    feature = "dxm1",
+    all(feature = "ane", target_os = "macos")
+))]
 fn stream(
     backend: &mut impl Backend,
     prompt: &Prompt,
@@ -263,6 +267,8 @@ impl Catalog {
     }
 }
 
+#[cfg(all(feature = "ane", target_os = "macos"))]
+mod ane;
 #[cfg(feature = "aries")]
 mod aries;
 #[cfg(feature = "dxm1")]
@@ -270,6 +276,8 @@ mod dxm1;
 
 /// Native backends compiled into this build.
 const FEATURES: &[&str] = &[
+    #[cfg(all(feature = "ane", target_os = "macos"))]
+    "ane",
     #[cfg(feature = "aries")]
     "aries",
     #[cfg(feature = "dxm1")]
@@ -282,6 +290,8 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Catalog>()?;
     module.add_class::<Route>()?;
     module.add("FEATURES", FEATURES.to_vec())?;
+    #[cfg(all(feature = "ane", target_os = "macos"))]
+    ane::register(module)?;
     #[cfg(feature = "aries")]
     module.add_class::<aries::AriesPack>()?;
     #[cfg(feature = "dxm1")]

@@ -13,6 +13,7 @@ name = "_core"
 crate-type = ["cdylib"]
 
 [features]
+ane = ["dep:xylo-npu-ane"]
 aries = ["dep:xylo-npu-aries"]
 dxm1 = ["dep:xylo-npu-dxm1"]
 
@@ -21,3 +22,6 @@ xylo-npu-core.workspace = true
 xylo-npu-aries = { path = "../backends/aries", optional = true }
 xylo-npu-dxm1 = { path = "../backends/dxm1", optional = true }
 pyo3 = "0.30.1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+xylo-npu-ane = { path = "../backends/ane", optional = true }

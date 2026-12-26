@@ -16,7 +16,7 @@ Start it in an empty folder.
 - Ask the user before you use sudo, install or load a driver, or open a card.
 - Read [README.md](../README.md) and [AGENTS.md](../AGENTS.md) first. The steps below clone the repository themselves; git may warn that the release tag "is not a commit", which is harmless.
 - Run the prerequisite checks. If something is missing, tell the user and ask before you install it. If not, carry on without asking. Skip everything marked "needs the device" unless the user wants to use a card.
-- Follow [Steps](#steps) with the release they name, as far as the smoke test. Stop there; the rest of the page is for later requests. The last output line should be:
+- On macOS, follow [Mac setup](#mac-setup) through the mock smoke test. On Linux, follow [Steps](#steps) through the smoke test. Stop after the smoke test. The Linux test prints:
 
   ```text
   mock dx-m1
@@ -114,3 +114,44 @@ Files:
 - `$work/venv` holds the `xylo-npu` script and the `xylo_npu` package.
 - `xylo-npu fetch` writes to the Hugging Face cache (`HF_HOME`, default `~/.cache/huggingface`) or `--local-dir`. No other command downloads anything.
 - Results go to stdout. Errors and the `serve` access log go to stderr.
+
+## Mac setup
+
+Use an Apple silicon Mac with macOS 15 or later and Python 3.14 or newer. With uv installed, set `wheel` to the path of your macOS wheel built with the `ane` feature.
+
+```sh
+wheel=/path/to/xylo_npu_macos.whl
+work=$(mktemp -d "${TMPDIR:-/tmp}/xylo-npu.XXXXXX")
+uv venv --python 3.14 "$work/venv" && . "$work/venv/bin/activate"
+uv pip install "${wheel}[exports]"
+```
+
+To build from source, check for Rust and the Xcode Command Line Tools with `rustc --version` and `xcrun --show-sdk-path`.
+
+```sh
+git clone --branch main https://github.com/XylolabsInc/xyloNPU.git && cd xyloNPU
+work=$(mktemp -d "${TMPDIR:-/tmp}/xylo-npu.XXXXXX") && export CARGO_TARGET_DIR="$work/target"
+uv venv --python 3.14 "$work/venv" && . "$work/venv/bin/activate"
+MATURIN_PEP517_ARGS="--features ane" uv pip install '.[exports]'
+```
+
+Try either installation with these commands.
+
+```sh
+xylo-npu doctor --json
+xylo-npu run fixture/tiny-CoreML "Hello" --mock
+```
+
+`doctor` includes `ane` in `features`. It lists `coreml:0` when Core ML finds a Neural Engine, or gives a reason for the empty device list. The smoke test prints `mock ane`. Core ML comes with macOS. Install `coremltools` separately to build fixtures.
+
+From a source checkout, build a small test package in a separate Python 3.13 environment with `coremltools` 9.0. You can also build it on Linux and copy it to the Mac.
+
+```sh
+uv venv --python 3.13 "$work/fixture-venv"
+uv pip install --python "$work/fixture-venv/bin/python" coremltools==9.0
+"$work/fixture-venv/bin/python" tests/build_ane_fixture.py "$work/tiny-CoreML"
+XYLO_NPU_ANE_CACHE="$work/coreml-cache" xylo-npu run fixture/tiny-CoreML 'a b c d e f g h i' \
+  --path "$work/tiny-CoreML" --max-new 6 --json
+```
+
+The fixture's token IDs should be `[13, 2, 14, 13, 14, 2]`. The native tests in `tests/test_ane.py` read its directory from `XYLO_NPU_ANE_FIXTURE`, and that of a second fixture, built with `--stateless-head`, from `XYLO_NPU_ANE_HEAD_FIXTURE`. The stock fixture checks the six output IDs and 512 bytes of state. See [Usage](usage.md#run-a-core-ml-export-on-a-mac) to run or serve a downloaded export.
