@@ -34,7 +34,7 @@ class ChatTests(unittest.TestCase):
                     "POST", path, json.dumps(body), {"Content-Type": "application/json"}
                 )
             response = conn.getresponse()
-            self.assertEqual(response.headers["Server"], "xylo-npu/0.2.3")
+            self.assertEqual(response.headers["Server"], "xylo-npu/0.3.0")
             data = response.read().decode()
             if response.headers.get_content_type() == "application/json":
                 data = json.loads(data)

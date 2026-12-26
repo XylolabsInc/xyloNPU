@@ -27,7 +27,7 @@ xyloNPU runs text generation from Hugging Face model exports, with backends for 
 
 Whole models run on Mobilint ARIES (the MLA100 card), DEEPX DX-M1 and Tenstorrent cards, one card at a time. On MLA100 and DX-M1 the NPU does the matrix projections and the LM head, and the host does the rest of each step, including attention over the KV cache ([split](docs/backends.md)). QCS6490 is mock only.
 
-The optional `ane` backend runs stateful `-CoreML` language model exports on macOS 15 or later. Native use requires a Neural Engine in Core ML's device list. Core ML assigns operations to the CPU and Neural Engine. See [Mac setup](docs/agent-quickstart.md#mac-setup).
+On a Mac with Apple silicon and macOS 15 or later, the optional `ane` backend runs `-CoreML` language models on the Neural Engine. Core ML gives a few operations to the CPU. See [Mac setup](docs/agent-quickstart.md#mac-setup).
 
 ## Quickstart with agents
 
@@ -48,7 +48,7 @@ curl -sSf https://sh.rustup.rs | sh -s -- -y
 curl -LsSf https://astral.sh/uv/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
 
-git clone --branch v0.2.3 --depth 1 https://github.com/XylolabsInc/xyloNPU.git && cd xyloNPU
+git clone --branch v0.3.0 --depth 1 https://github.com/XylolabsInc/xyloNPU.git && cd xyloNPU
 uv venv --python 3.14 && . .venv/bin/activate
 uv pip install .
 xylo-npu run fixture/tiny-DEEPX "Hello" --mock
@@ -67,6 +67,15 @@ xylo-npu run Xylolabs/Qwen3-1.7B-Mobilint-ARIES "Hello"
 xylo-npu serve --model Xylolabs/Qwen3-1.7B-Mobilint-ARIES
 ```
 
+On a Mac with Apple silicon, install Rust and [uv](https://docs.astral.sh/uv/), clone the repo as above, and build with the `ane` feature:
+
+```sh
+uv venv --python 3.14 && . .venv/bin/activate
+MATURIN_PEP517_ARGS="--features ane" uv pip install '.[exports]'
+xylo-npu fetch Xylolabs/Qwen3-0.6B-CoreML
+xylo-npu run Xylolabs/Qwen3-0.6B-CoreML "Hello"
+```
+
 `serve` answers OpenAI-style chat requests on `http://127.0.0.1:8000/v1`, with streaming, and keeps the model loaded between requests. [Usage](docs/usage.md) covers the server, downloaded exports and JSON output; [Backends](docs/backends.md) covers what each chip supports.
 
 ## Chips
@@ -83,16 +92,17 @@ For `-tt-model` bundles xyloNPU only checks the metadata.
 
 ## Hardware checks
 
-The first three rows ran through xyloNPU. QCS6490 ran with its own runner.
+All rows but QCS6490 ran through xyloNPU. QCS6490 ran with its own runner.
 
 | Target | What ran | Result |
 | --- | --- | --- |
 | Tenstorrent Blackhole | One chat with `xylo-npu run` on one chip (Qwen3-0.6B BFP4, 2026-12-22) | Same reply as the FP32 model |
 | Mobilint MLA100, firmware 1.2.8 | Qwen3-1.7B, `qwen3_1p7b_w6a16o16_global8.mxqpack` (2026-12-23) | Five prompts with `run`, one of them 1,233 tokens long, with 2 to 64 generated tokens: token IDs and text equal `aries-rt pack-llm`. Four of them with `serve`: same text |
 | DEEPX DX-M1, firmware 2.8.1, driver `dxm1-open` 3.2.3 | Qwen3-0.6B, xyloNPU v0.2.0 (2026-12-24) | Four prompts of 13 to 31 tokens with `run`, 2 to 64 generated tokens: token IDs and text equal `dx_open_llm`. Three of them with `serve`: same text |
+| Apple M4 (Mac mini), macOS 27.3 | [Qwen3-0.6B](https://huggingface.co/Xylolabs/Qwen3-0.6B-CoreML), 8-bit, contexts of 1,024 and 2,048 tokens (2026-12-26) | 32 questions in English and Korean with `serve`: at 2,304 of 2,338 positions the FP32 model would have picked the same next token. Both sizes gave the same text, also after pauses of up to 30 s |
 | QCS6490 DragonWing | Qwen3-0.6B with the standalone QNN runner | Both test prompts answered correctly |
 
-On both cards the server kept the model loaded between requests, also after a client left in the middle of a reply. Sampling is not offered; decoding is greedy.
+On both cards and on the Mac the server kept the model loaded between requests, also after a client left in the middle of a reply. Sampling is not offered; decoding is greedy.
 
 xyloNPU also parsed 132 `-QC` export manifests without a device. It accepted all 45 LLM exports and rejected the 87 others.
 
