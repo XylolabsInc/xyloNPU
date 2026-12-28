@@ -20,18 +20,32 @@ class ChatTemplate:
     def __init__(self, source: str, bos: str = "", eos: str = ""):
         try:
             from jinja2.exceptions import TemplateError
-            from jinja2.ext import loopcontrols
+            from jinja2.ext import Extension, loopcontrols
+            from jinja2.nodes import Scope
             from jinja2.sandbox import ImmutableSandboxedEnvironment
         except ImportError as error:
             raise RuntimeError("chat templates need the jinja2 package") from error
 
         self.error = TemplateError
 
+        class Generation(Extension):
+            """Transformers marks the assistant's text for training with this block. In a prompt it
+            changes nothing."""
+
+            tags = frozenset({"generation"})
+
+            def parse(self, parser):
+                line = next(parser.stream).lineno
+                body = parser.parse_statements(
+                    ("name:endgeneration",), drop_needle=True
+                )
+                return Scope(body, lineno=line)
+
         def fail(message):
             raise TemplateError(message)
 
         env = ImmutableSandboxedEnvironment(
-            trim_blocks=True, lstrip_blocks=True, extensions=[loopcontrols]
+            trim_blocks=True, lstrip_blocks=True, extensions=[Generation, loopcontrols]
         )
         env.filters["tojson"] = lambda value, indent=None: json.dumps(
             value, ensure_ascii=False, indent=indent

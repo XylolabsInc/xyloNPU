@@ -70,6 +70,14 @@ class ExportTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "chat template"):
             ChatTemplate("{% generation %}")
+        marked = ChatTemplate(
+            "{% for m in messages %}{% set text = m.content %}\n"
+            "  {%- generation -%}\n  {% set text = text + '!' %}{{ text }}\n"
+            "  {%- endgeneration %}\n{{ text }};{% endfor %}"
+        )
+        self.assertEqual(
+            marked.render([{"role": "assistant", "content": "a"}] * 2), "a!a;a!a;"
+        )
         try:
             leaked = ChatTemplate("{{ ''.__class__ }}").render([])
         except Exception:  # noqa: BLE001 - either refusal is acceptable
