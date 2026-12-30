@@ -110,7 +110,7 @@ xyloNPU also parsed 132 `-QC` export manifests without a device. It accepted all
 
 ## Related
 
-[tinygrad-xyloNPU](https://github.com/XylolabsInc/tinygrad-xyloNPU) has tinygrad 0.14.0 backends for ARIES and DX-M1 (`DEVICE=ARIES`, `DEVICE=DXM1`).
+[tinygrad-xyloNPU](https://github.com/XylolabsInc/tinygrad-xyloNPU) has a tinygrad 0.15.0 backend for DX-M1 (`DEVICE=DXM1`).
 
 ## License
 
