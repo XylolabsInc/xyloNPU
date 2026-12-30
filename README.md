@@ -58,7 +58,7 @@ xylo-npu run fixture/tiny-DEEPX "Hello" --mock
 mock dx-m1
 ```
 
-With an MLA100 and its [driver](https://github.com/XylolabsInc/aries-open-driver), rebuild with the ARIES backend, download a model and run it. For a DX-M1, build with `--features dxm1`, install its [driver](https://github.com/XylolabsInc/dx-open-driver) and use `Xylolabs/Qwen3-0.6B-DEEPX`. Both backends need Rust 1.100 or newer. A build with the `aries` feature contains mblt-open-runtime and is under GPL-3.0; xyloNPU's own source stays Apache-2.0.
+With an MLA100 and its [driver](https://github.com/XylolabsInc/aries-open-driver), rebuild with the ARIES backend, download a model and run it. For a DX-M1, build with `--features dxm1`, install its [driver](https://github.com/XylolabsInc/dx-open-driver) and use `Xylolabs/Qwen3-0.6B-DEEPX`. Both backends need Rust 1.100 or newer. A build with the `aries` feature contains mblt-open-runtime, which is under the Xylolabs Proprietary License; xyloNPU's own source stays Apache-2.0.
 
 ```sh
 MATURIN_PEP517_ARGS="--features aries" uv pip install --reinstall-package xylo-npu '.[exports]'

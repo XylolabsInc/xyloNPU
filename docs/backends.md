@@ -102,7 +102,7 @@ Packages compile on the first load. The cache lives under `~/Library/Caches/xylo
 
 ## Native features
 
-The `aries` and `dxm1` features are off by default. The workspace uses mblt-open-runtime v0.12.0 and dx-open-runtime v0.7.4. Build with stable Rust. The DX-M1 feature requires Rust 1.100 or newer. A build with the `aries` feature contains mblt-open-runtime and is under GPL-3.0; xyloNPU's own source stays Apache-2.0.
+The `aries` and `dxm1` features are off by default. The workspace uses mblt-open-runtime v0.12.0 and dx-open-runtime v0.7.4. Build with stable Rust. The DX-M1 feature requires Rust 1.100 or newer. A build with the `aries` feature contains mblt-open-runtime, which is under the Xylolabs Proprietary License; xyloNPU's own source stays Apache-2.0.
 
 To run an export on the ARIES CPU simulator, build with the `aries` feature.
 
