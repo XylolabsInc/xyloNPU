@@ -11,7 +11,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 [[package]]
 name = "aries-ext"
 version = "0.12.0"
-source = "git+https://github.com/XylolabsInc/mblt-open-runtime?tag=v0.12.0#4988453331f56dd7838d4a284db98f223fc6ff32"
+source = "git+https://github.com/XylolabsInc/mblt-open-runtime?tag=v0.12.0#bd6486dbea5476755a1b827d7bce7ee6d8b6fb82"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
@@ -32,7 +32,7 @@ dependencies = [
 [[package]]
 name = "aries-ioctl"
 version = "0.12.0"
-source = "git+https://github.com/XylolabsInc/mblt-open-runtime?tag=v0.12.0#4988453331f56dd7838d4a284db98f223fc6ff32"
+source = "git+https://github.com/XylolabsInc/mblt-open-runtime?tag=v0.12.0#bd6486dbea5476755a1b827d7bce7ee6d8b6fb82"
 dependencies = [
  "libc",
  "serde",
@@ -42,7 +42,7 @@ dependencies = [
 [[package]]
 name = "aries-mxq"
 version = "0.12.0"
-source = "git+https://github.com/XylolabsInc/mblt-open-runtime?tag=v0.12.0#4988453331f56dd7838d4a284db98f223fc6ff32"
+source = "git+https://github.com/XylolabsInc/mblt-open-runtime?tag=v0.12.0#bd6486dbea5476755a1b827d7bce7ee6d8b6fb82"
 dependencies = [
  "memmap2",
  "serde",
@@ -54,7 +54,7 @@ dependencies = [
 [[package]]
 name = "aries-prof"
 version = "0.12.0"
-source = "git+https://github.com/XylolabsInc/mblt-open-runtime?tag=v0.12.0#4988453331f56dd7838d4a284db98f223fc6ff32"
+source = "git+https://github.com/XylolabsInc/mblt-open-runtime?tag=v0.12.0#bd6486dbea5476755a1b827d7bce7ee6d8b6fb82"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
@@ -66,7 +66,7 @@ dependencies = [
 [[package]]
 name = "aries-rt"
 version = "0.12.0"
-source = "git+https://github.com/XylolabsInc/mblt-open-runtime?tag=v0.12.0#4988453331f56dd7838d4a284db98f223fc6ff32"
+source = "git+https://github.com/XylolabsInc/mblt-open-runtime?tag=v0.12.0#bd6486dbea5476755a1b827d7bce7ee6d8b6fb82"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
