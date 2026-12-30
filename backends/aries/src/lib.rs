@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
-//! Mobilint ARIES `.mxqpack` sessions on `aries-open-runtime`'s `PackLlmRunner`.
+//! Mobilint ARIES `.mxqpack` sessions on `mblt-open-runtime`'s `PackLlmRunner`.
 //!
 //! [`Mode::Device`] opens an MLA100. [`Mode::CpuSim`] runs the runtime's host reference
 //! simulator of the card's arithmetic. [`Mode::Mock`] drives the same loader and dispatch code
@@ -19,10 +19,6 @@ use std::ops::ControlFlow;
 use std::os::unix::fs::FileTypeExt;
 use std::path::{Path, PathBuf};
 use xylo_npu_core::{Backend, Budget, Device, Error, Placement, Prompt, Result, Sink, Token};
-
-/// LPDDR4X banks on an MLA100 card, each with its own address window.
-pub const BANKS: usize = 4;
-pub const BANK_BYTES: u64 = aries_mxq::ARIES_DRAM_BANK_BYTES;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -101,6 +97,10 @@ fn add(total: &mut u64, bytes: u64) -> Result<()> {
         .checked_add(bytes)
         .ok_or_else(|| Error::Invalid("pack sizes overflow".into()))?;
     Ok(())
+}
+
+fn device_bytes() -> u64 {
+    PackLlmOptions::default().num_banks as u64 * aries_mxq::ARIES_DRAM_BANK_BYTES
 }
 
 impl AriesPack {
@@ -229,7 +229,7 @@ impl Backend for AriesPack {
     /// its KV cache on the host, and the loader's DDR total is checked again after loading.
     fn memory_budget(&self, _repo: &str) -> Result<Budget> {
         Ok(Budget {
-            available: BANKS as u64 * BANK_BYTES,
+            available: device_bytes(),
             packed_weights: self.info.npu_bytes,
             kv_cache: 0,
             workspace: 0,
@@ -247,7 +247,6 @@ impl Backend for AriesPack {
                 Mode::Mock => PackBackend::Mock,
                 Mode::Device(node) => PackBackend::Device(node.clone()),
             },
-            num_banks: BANKS,
             max_seq_len: self.context,
             ..PackLlmOptions::default()
         };
@@ -255,7 +254,7 @@ impl Backend for AriesPack {
             .mode
             .run(|| PackLlmRunner::load(&self.path, options))
             .map_err(backend)?;
-        let fits = runner.ddr_allocated_bytes() <= BANKS as u64 * BANK_BYTES;
+        let fits = runner.ddr_allocated_bytes() <= device_bytes();
         if !fits || runner.tokenizer().is_none() || runner.eos_token_ids().is_empty() {
             let _ = runner.shutdown();
             return Err(Error::Unavailable(

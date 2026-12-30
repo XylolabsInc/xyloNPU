@@ -9,7 +9,7 @@ Without a downloaded export, `--mock` gives a fixed reply for DX-M1, ARIES, QCS6
 
 ## DEEPX DX-M1
 
-Suffix `-DEEPX`. With the `dxm1` [feature](#native-features), a downloaded export runs on `/dev/dxrt0` through the dense decoder of [dx-open-runtime](https://github.com/XylolabsInc/dx-open-runtime). It uses the options of the model cards: the export's `prefill*/` graphs, fast math and up to six host threads.
+Suffix `-DEEPX`. With the `dxm1` [feature](#native-features), a downloaded export runs on `/dev/dxrt0` through the dense decoder in [dx-open-runtime](https://github.com/XylolabsInc/dx-open-runtime). xyloNPU uses batched prefill graphs from `prefill*/` or `graphs/` when available. It uses fast math and caps host threads at six, as in the [Qwen3-0.6B-DEEPX example](https://huggingface.co/Xylolabs/Qwen3-0.6B-DEEPX).
 
 | Runs on | Work |
 | --- | --- |
@@ -18,28 +18,28 @@ Suffix `-DEEPX`. With the `dxm1` [feature](#native-features), a downloaded expor
 
 Some exports also keep a few columns of the MLP output projection on the host (`outlier_k.txt`). If the prefill and decode graphs of a model do not fit on the card together, the runtime swaps them for each request.
 
-The export needs a numeric `pack/dims.txt`; LFM3 layouts and exports with `graphs/resident/` are refused. Context is 2,048 tokens. Prompts use the export's chat template, with reasoning turned off where the template has that switch.
+The dense decoder reads numeric dimensions from `pack/dims.txt`. Card mode rejects the resident decoder layout identified by `graphs/resident/resident.txt`. xyloNPU requests a 2,048-token context. Prompts use the export's chat template, with reasoning turned off where the template has that switch.
 
-There is no simulator. With a downloaded export, the mock reads the dimensions, graph list and memory plan through dx-open-runtime and runs its token loop over scripted IDs.
+With a downloaded export, `--mock` reads the dimensions, graph list and memory plan through dx-open-runtime and runs its token loop over scripted IDs.
 
 ## Mobilint ARIES
 
-Suffix `-Mobilint-ARIES`. With the `aries` [feature](#native-features), a downloaded `.mxqpack` runs on the first `/dev/aries*` node through the pack runner of [aries-open-runtime](https://github.com/XylolabsInc/aries-open-runtime), with the same options as `aries-rt pack-llm --chat`.
+Suffix `-Mobilint-ARIES`. With the `aries` [feature](#native-features), a downloaded `.mxqpack` runs on the first available ARIES device through the pack runner in [mblt-open-runtime](https://github.com/XylolabsInc/mblt-open-runtime).
 
 | Runs on | Work |
 | --- | --- |
 | NPU | Attention, MLP and LM-head projections |
 | Host | Embeddings, norms, RoPE, attention over the KV cache, activations, quantizing inputs and outputs, token selection |
 
-`--sim` runs the same pack on the runtime's CPU simulator. `--mock` drives the loader on a mock device, and the text it prints is filler. Context is 2,048 tokens.
+`--sim` runs the pack on the runtime's CPU simulator. `--mock` uses the runtime's in-memory device. xyloNPU requests a 2,048-token context in both modes and on a card.
 
-Prompts use the chat prompt that aries-open-runtime has for the model. Some models, such as Granite 4.2 and LFM3-1.7B, think before they answer; give them a larger `--max-new`. Packs without a chat template, such as the Gemma 4 base models, are refused.
+The pack runner formats a single user turn with a supported chat template. It may use the model family's general template. A pack needs a usable chat template to generate a reply.
 
 ## Tenstorrent Tensix
 
 Suffix `-Tenstorrent-Tensix`. xyloNPU starts a [tensix-runner](https://github.com/XylolabsInc/tensix-runner) worker and talks to it over [worker protocol 1](https://github.com/XylolabsInc/tensix-runner/blob/main/docs/worker-protocol.md). There is no mock.
 
-`-tt-model` bundles, including `-Strata-tt-model`, also resolve to this backend. `doctor` compares `bundle_config.json`, `tt_kernel_manifest.json` and `MANIFEST` with each other. The weights are a separate download, and no bundle has run on a card.
+`-tt-model` bundles, including `-Strata-tt-model`, also resolve to this backend. `doctor` compares `bundle_config.json`, `tt_kernel_manifest.json` and `MANIFEST` with each other. The weights are a separate download.
 
 `--tensix` takes the worker's settings as one quoted string; the [agent quickstart](agent-quickstart.md) has a full command. The weights directory, `--python`, `--stop` and `--budget` are required.
 
@@ -102,10 +102,12 @@ Packages compile on the first load. The cache lives under `~/Library/Caches/xylo
 
 ## Native features
 
-The `aries` and `dxm1` features are off by default and need Rust 1.100 or newer. They build against aries-open-runtime v0.5.0 and dx-open-runtime v0.4.0. This runs a small model on the ARIES simulator:
+The `aries` and `dxm1` features are off by default. The workspace uses mblt-open-runtime v0.12.0 and dx-open-runtime v0.7.4. Build with stable Rust. The DX-M1 feature requires Rust 1.100 or newer.
+
+To run an export on the ARIES CPU simulator, build with the `aries` feature.
 
 ```sh
-MATURIN_PEP517_ARGS="--features aries,dxm1" uv pip install --reinstall-package xylo-npu '.[exports]'
+MATURIN_PEP517_ARGS="--features aries" uv pip install --reinstall-package xylo-npu '.[exports]'
 xylo-npu fetch Xylolabs/Qwen3.5-0.8B-Mobilint-ARIES
 xylo-npu run Xylolabs/Qwen3.5-0.8B-Mobilint-ARIES "What is 2+2?" --sim
 ```
@@ -116,4 +118,4 @@ The `ane` feature is off by default and links Core ML on macOS. See [Mac setup](
 
 A plugin registers a factory under the `xylo_npu.backends.v1` entry point group and returns the `Plugin` in [api.py](../python/xylo_npu/api.py). The factory and the session constructor may read metadata only: no weights, no worker, no device. The Rust side is the `Backend` trait in [core/src/lib.rs](../core/src/lib.rs); the crates in [backends/](../backends) implement it.
 
-The session owns the model and the KV cache. Prefill returns the first token ID, and each decode step returns one more. If the runtime has its own token loop, give the session a `generate` method instead (`StreamSession` in the same file). The host renders the chat template, tokenizes, checks limits and writes the text.
+The session owns the model and the KV cache. Prefill returns the first token ID, and each decode step returns one more. If the runtime has its own token loop, implement `StreamSession.generate` from [api.py](../python/xylo_npu/api.py). The host renders the chat template, tokenizes, checks limits and writes the text.

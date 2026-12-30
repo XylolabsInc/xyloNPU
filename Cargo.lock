@@ -10,8 +10,8 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "aries-ext"
-version = "0.5.0"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.5.0#055eaf767205cfff1b3722dcb29aeff48c480217"
+version = "0.12.0"
+source = "git+https://github.com/XylolabsInc/mblt-open-runtime?tag=v0.12.0#4988453331f56dd7838d4a284db98f223fc6ff32"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
@@ -31,8 +31,8 @@ dependencies = [
 
 [[package]]
 name = "aries-ioctl"
-version = "0.5.0"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.5.0#055eaf767205cfff1b3722dcb29aeff48c480217"
+version = "0.12.0"
+source = "git+https://github.com/XylolabsInc/mblt-open-runtime?tag=v0.12.0#4988453331f56dd7838d4a284db98f223fc6ff32"
 dependencies = [
  "libc",
  "serde",
@@ -41,8 +41,8 @@ dependencies = [
 
 [[package]]
 name = "aries-mxq"
-version = "0.5.0"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.5.0#055eaf767205cfff1b3722dcb29aeff48c480217"
+version = "0.12.0"
+source = "git+https://github.com/XylolabsInc/mblt-open-runtime?tag=v0.12.0#4988453331f56dd7838d4a284db98f223fc6ff32"
 dependencies = [
  "memmap2",
  "serde",
@@ -53,8 +53,8 @@ dependencies = [
 
 [[package]]
 name = "aries-prof"
-version = "0.5.0"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.5.0#055eaf767205cfff1b3722dcb29aeff48c480217"
+version = "0.12.0"
+source = "git+https://github.com/XylolabsInc/mblt-open-runtime?tag=v0.12.0#4988453331f56dd7838d4a284db98f223fc6ff32"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
@@ -65,8 +65,8 @@ dependencies = [
 
 [[package]]
 name = "aries-rt"
-version = "0.5.0"
-source = "git+https://github.com/XylolabsInc/aries-open-runtime?tag=v0.5.0#055eaf767205cfff1b3722dcb29aeff48c480217"
+version = "0.12.0"
+source = "git+https://github.com/XylolabsInc/mblt-open-runtime?tag=v0.12.0#4988453331f56dd7838d4a284db98f223fc6ff32"
 dependencies = [
  "aries-ioctl",
  "aries-mxq",
@@ -244,7 +244,7 @@ dependencies = [
 [[package]]
 name = "dx-llm"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.4.0#dcfefccb2b093a4b6d4a24c3f90ca37c5db51e1f"
+source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
 dependencies = [
  "bytemuck",
  "dx-pack",
@@ -257,9 +257,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx-math"
+version = "3.1.0"
+source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
+
+[[package]]
 name = "dx-pack"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.4.0#dcfefccb2b093a4b6d4a24c3f90ca37c5db51e1f"
+source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
 dependencies = [
  "bytemuck",
  "crc32fast",
@@ -276,7 +281,7 @@ dependencies = [
 [[package]]
 name = "dx-profiler"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.4.0#dcfefccb2b093a4b6d4a24c3f90ca37c5db51e1f"
+source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
 dependencies = [
  "dxnn",
  "serde",
@@ -286,7 +291,7 @@ dependencies = [
 [[package]]
 name = "dx-rt"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.4.0#dcfefccb2b093a4b6d4a24c3f90ca37c5db51e1f"
+source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
 dependencies = [
  "bytemuck",
  "dx-uapi",
@@ -297,15 +302,16 @@ dependencies = [
 [[package]]
 name = "dx-uapi"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.4.0#dcfefccb2b093a4b6d4a24c3f90ca37c5db51e1f"
+source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
 dependencies = [
+ "dx-math",
  "libc",
 ]
 
 [[package]]
 name = "dxnn"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.4.0#dcfefccb2b093a4b6d4a24c3f90ca37c5db51e1f"
+source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
 dependencies = [
  "bytemuck",
 ]

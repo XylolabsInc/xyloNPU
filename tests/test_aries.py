@@ -77,7 +77,7 @@ class PackSelectionTests(unittest.TestCase):
     "aries" in FEATURES and EXPORT, "needs the aries build and XYLO_NPU_ARIES_EXPORT"
 )
 class CpuSimTests(unittest.TestCase):
-    """A published Qwen3.5-0.8B global8 pack on aries-open-runtime's CpuSim."""
+    """A published Qwen3.5-0.8B global8 pack on mblt-open-runtime's CpuSim."""
 
     @classmethod
     def setUpClass(cls):

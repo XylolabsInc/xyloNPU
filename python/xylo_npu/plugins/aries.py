@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
-"""ARIES adapter. A local `.mxqpack` runs on an MLA100 card, on aries-open-runtime's CpuSim
+"""ARIES adapter. A local `.mxqpack` runs on an MLA100 card, on mblt-open-runtime's CpuSim
 (`--sim`) or on its mock device (`--mock`); without one, `--mock` uses a fixture of
 `PackLlmRunner`."""
 

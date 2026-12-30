@@ -3,7 +3,7 @@
 
 [package]
 name = "xylo-npu-aries"
-description = "Mobilint ARIES .mxqpack sessions on aries-open-runtime"
+description = "Mobilint ARIES .mxqpack sessions on mblt-open-runtime"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

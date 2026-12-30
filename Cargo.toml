@@ -3,7 +3,7 @@
 
 [workspace]
 members = ["core", "bindings", "backends/ane", "backends/aries", "backends/dxm1"]
-# Vendor runtimes build only where a backend is requested.
+# A plain workspace build targets the scheduler.
 default-members = ["core"]
 resolver = "3"
 
@@ -16,12 +16,12 @@ publish = false
 # Pinned public runtimes. Update the tag and Cargo.lock together.
 [workspace.dependencies]
 xylo-npu-core = { path = "core" }
-aries-ext = { git = "https://github.com/XylolabsInc/aries-open-runtime", tag = "v0.5.0" }
-aries-rt = { git = "https://github.com/XylolabsInc/aries-open-runtime", tag = "v0.5.0" }
-aries-mxq = { git = "https://github.com/XylolabsInc/aries-open-runtime", tag = "v0.5.0" }
-dx-llm = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.4.0" }
-dx-pack = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.4.0" }
-dx-rt = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.4.0" }
+aries-ext = { git = "https://github.com/XylolabsInc/mblt-open-runtime", tag = "v0.12.0" }
+aries-rt = { git = "https://github.com/XylolabsInc/mblt-open-runtime", tag = "v0.12.0" }
+aries-mxq = { git = "https://github.com/XylolabsInc/mblt-open-runtime", tag = "v0.12.0" }
+dx-llm = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.7.4" }
+dx-pack = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.7.4" }
+dx-rt = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.7.4" }
 
 [profile.release]
 lto = "thin"
