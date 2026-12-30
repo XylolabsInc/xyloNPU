@@ -2,13 +2,27 @@
 # Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
 import copy
+import hashlib
+import json
 import os
+import shutil
 import subprocess
+import sys
 import unittest
+from http.client import HTTPConnection
+from importlib.util import find_spec
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from xylo_npu import Runtime
-from xylo_npu.plugins.qcs6490 import SINGLE_PD_MIB, MockQnnRunner, QnnLayout
+from xylo_npu.plugins.qcs6490 import (
+    FIXTURE,
+    SINGLE_PD_MIB,
+    MockQnnRunner,
+    QnnLayout,
+    WorkerConfig,
+    plugin,
+)
 
 REPO = "fixture/tiny-QC"
 # The layout fields of a published Llama-3.2-1B-Instruct-QC manifest, without KV scales.
@@ -109,3 +123,315 @@ class QcsTests(unittest.TestCase):
         self.assertGreater(reply.prompt_tokens, 5)
         with self.assertRaisesRegex(RuntimeError, "no available qcs6490"):
             Runtime(mode="device", exports={repo: local}).resolve(repo)
+
+
+@unittest.skipUnless(find_spec("tokenizers"), "requires the exports extra")
+class QcsWorkerTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.model = self.root / "model"
+        self.scripts = self.root / "runner"
+        self.model.mkdir()
+        self.scripts.mkdir()
+        manifest = {**FIXTURE, "arch": "llama", "eos_token_id": [2, 3]}
+        (self.model / "manifest.json").write_text(json.dumps(manifest))
+        for name in QnnLayout.parse(manifest).artifacts() | {"embed_tokens.fp16.npy", "rope_tables.npz"}:
+            (self.model / name).write_bytes(b"fixture")
+        vocab = {
+            text: num
+            for num, text in enumerate(
+                ("unknown", "template", "eos", "other_stop", "one", "two", "short")
+            )
+        }
+        # Use the serialized format shared by the host and board tokenizers.
+        (self.model / "tokenizer.json").write_text(
+            json.dumps(
+                {
+                    "version": "1.0",
+                    "pre_tokenizer": {"type": "WhitespaceSplit"},
+                    "model": {
+                        "type": "WordLevel",
+                        "vocab": vocab,
+                        "unk_token": "unknown",
+                    },
+                }
+            )
+        )
+        self.write_manifest(self.model)
+        self.script = self.scripts / "run_qnn_llm.py"
+        shutil.copyfile(Path(__file__).with_name("fake_qnn_runner.py"), self.script)
+        (self.scripts / "qnn_llm_lib.py").write_text("TEMPLATE = 1\n")
+
+    def write_manifest(self, model):
+        (model / "MANIFEST").write_text(
+            "".join(
+                f"{hashlib.sha256(p.read_bytes()).hexdigest()} {p.name}\n"
+                for p in sorted(model.iterdir())
+                if p.is_file() and p.name != "MANIFEST"
+            )
+        )
+
+    def cli(self, *args, repo=REPO, model=None, runner=True, env=None):
+        return subprocess.run(
+            [
+                "xylo-npu",
+                "--json",
+                "run",
+                repo,
+                "--path",
+                str(model or self.model),
+                "--qc-python",
+                sys.executable,
+                *(["--qc-runner", str(self.scripts)] if runner else []),
+                *args,
+            ],
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=30,
+            env=env,
+        )
+
+    def test_cli_matches_standalone_ids_and_limit(self):
+        standalone = subprocess.run(
+            [
+                sys.executable,
+                str(self.script),
+                "--model-dir",
+                str(self.model),
+                "--prompt=--hello",
+                "--max-new-tokens=1",
+            ],
+            text=True,
+            capture_output=True,
+            check=True,
+            timeout=30,
+        )
+        expected = json.loads(standalone.stdout.splitlines()[-1])
+        cli = self.cli("--max-new", "1", "--", "--hello")
+        self.assertEqual(cli.returncode, 0, cli.stderr)
+        answer = json.loads(cli.stdout)
+        self.assertEqual(answer["token_ids"], expected["gen_ids"])
+        self.assertEqual(answer["prompt_tokens"], len(expected["prompt_ids"]))
+        self.assertEqual((answer["text"], answer["placement"]), ("one", "on_device"))
+
+    def test_cached_code_is_scoped_to_one_xylolabs_revision(self):
+        repo = "Xylolabs/tiny-QC"
+        cache = self.root / "hub"
+        snapshots = cache / "models--Xylolabs--tiny-QC" / "snapshots"
+        revision = snapshots / ("a" * 40)
+        sibling = snapshots / ("b" * 40)
+        shutil.copytree(self.model, revision)
+        sibling.mkdir()
+        (sibling / "qnn_llm_lib.py").write_text("TEMPLATE = 0\n")
+        blobs = snapshots.parent / "blobs"
+        blobs.mkdir()
+        for source in self.scripts.iterdir():
+            data = source.read_bytes()
+            blob = blobs / hashlib.sha1(
+                f"blob {len(data)}\0".encode() + data, usedforsecurity=False
+            ).hexdigest()
+            blob.write_bytes(data)
+            (revision / source.name).symlink_to(blob)
+        self.write_manifest(revision)
+        env = {**os.environ, "HF_HUB_CACHE": str(cache)}
+        allowed = self.cli("hello", repo=repo, model=revision, runner=False, env=env)
+        self.assertEqual(allowed.returncode, 0, allowed.stderr)
+        self.assertEqual(json.loads(allowed.stdout)["token_ids"], [4, 2])
+        wrong_repo = self.cli("hello", model=revision, runner=False, env=env)
+        self.assertEqual(wrong_repo.returncode, 2, wrong_repo.stderr)
+        (revision / self.script.name).write_text(
+            "raise AssertionError('not verified')\n"
+        )
+        modified = self.cli("hello", repo=repo, model=revision, runner=False, env=env)
+        self.assertEqual(modified.returncode, 2, modified.stderr)
+        self.assertIn("SHA-256", modified.stderr)
+        self.assertEqual((revision / "events").read_text(), "load\nclose\n")
+
+    def test_hub_blob_ids_when_there_is_no_checksum_table(self):
+        repo = "Xylolabs/tiny-QC"
+        cache = self.root / "hub"
+        hub_repo = cache / "models--Xylolabs--tiny-QC"
+        revision = hub_repo / "snapshots" / ("a" * 40)
+        revision.mkdir(parents=True)
+        blobs = hub_repo / "blobs"
+        blobs.mkdir()
+        for source in (*self.model.iterdir(), *self.scripts.iterdir()):
+            if source.name == "MANIFEST":
+                continue
+            data = source.read_bytes()
+            if source.suffix == ".py":
+                digest = hashlib.sha1(
+                    f"blob {len(data)}\0".encode() + data, usedforsecurity=False
+                ).hexdigest()
+            else:
+                digest = hashlib.sha256(data).hexdigest()
+            blob = blobs / digest
+            blob.write_bytes(data)
+            (revision / source.name).symlink_to(blob)
+        env = {**os.environ, "HF_HUB_CACHE": str(cache)}
+        allowed = self.cli("hello", repo=repo, model=revision, runner=False, env=env)
+        self.assertEqual(allowed.returncode, 0, allowed.stderr)
+        self.assertEqual(json.loads(allowed.stdout)["token_ids"], [4, 2])
+        (revision / self.script.name).write_text("raise AssertionError('unverified')\n")
+        refused = self.cli("hello", repo=repo, model=revision, runner=False, env=env)
+        self.assertEqual(refused.returncode, 2, refused.stderr)
+        self.assertIn("does not match its Hub blob ID", refused.stderr)
+        self.assertEqual((revision / "events").read_text(), "load\nclose\n")
+
+    def test_text_only_runner_supplies_stripped_stop_and_exact_ids(self):
+        manifest = json.loads((self.model / "manifest.json").read_text())
+        manifest["arch"] = "unlimited_ocr2_moe64"
+        (self.model / "manifest.json").write_text(json.dumps(manifest))
+        (self.model / "vision_special.npz").write_bytes(b"fixture")
+        self.write_manifest(self.model)
+        (self.scripts / "run_unlimited_ocr2_qcs6490.py").write_text(
+            '''
+import argparse
+import json
+from pathlib import Path
+from tokenizers import Tokenizer
+
+class QnnHtpUnlimitedOCR2:
+    def __init__(self, directory):
+        self.manifest = json.loads((directory / "manifest.json").read_text())
+
+    def generate(self, tok, img, prompt, max_new=5):
+        assert img is None
+        ids = tok.encode("template " + prompt).ids
+        answer = ([] if ids[-1] == 6 else [4]) + [2]
+        output = [token for token in answer[:max_new] if token != 2]
+        return {"text": tok.decode(output, skip_special_tokens=False),
+                "generated_tokens": len(answer[:max_new])}
+
+def main():
+    cli = argparse.ArgumentParser()
+    cli.add_argument("--model-dir", type=Path)
+    cli.add_argument("--prompt")
+    cli.add_argument("--text-only", action="store_true")
+    args = cli.parse_args()
+    tok = Tokenizer.from_file(str(args.model_dir / "tokenizer.json"))
+    if hasattr(tok, "compile"):
+        tok = tok.compile()
+    model = QnnHtpUnlimitedOCR2(args.model_dir)
+    model.generate(tok, None if args.text_only else object(), args.prompt)
+'''
+        )
+        for prompt, limit, ids, reason in (
+            ("hello", "2", [4], "stop"),
+            ("hello", "1", [4], "length"),
+            ("short", "2", [], "stop"),
+        ):
+            with self.subTest(prompt=prompt, limit=limit):
+                result = self.cli("--max-new", limit, prompt)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                answer = json.loads(result.stdout)
+                self.assertEqual(answer["prompt_tokens"], 2)
+                self.assertEqual((answer["token_ids"], answer["finish_reason"]), (ids, reason))
+
+    def test_runner_failure_reports_stage_and_rolls_back(self):
+        source = self.script.read_text()
+        self.script.write_text(
+            source.replace('assert ids[0] == TEMPLATE', 'raise RuntimeError("worker failure")')
+        )
+        result = self.cli("hello")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("QCS6490 generate: RuntimeError: worker failure", result.stderr)
+        self.assertEqual((self.model / "events").read_text(), "load\nclose\n")
+
+    def test_qwen_drive_only_requires_the_text_graphs(self):
+        manifest = json.loads((self.model / "manifest.json").read_text())
+        manifest.update(
+            arch="qwen_drive",
+            lm_head_splits=[{"ctx": manifest.pop("lm_head_ctx")}],
+            vision={"ctx": "vision_ctx.onnx"},
+            planner={"ctx": "planner_ctx.onnx"},
+        )
+        (self.model / "manifest.json").write_text(json.dumps(manifest))
+        self.write_manifest(self.model)
+        (self.model / ".eval_planner.npz").write_text("unused")
+        source = (
+            self.script.read_text()
+            .replace("QnnHtpLLM", "QnnHtpQwen35")
+            .replace("max_new_tokens", "max_new")
+            .replace("--max-new-tokens", "--max-new")
+            .replace("gen_ids", "generated_ids")
+        )
+        (self.scripts / "run_qwen3_5_qcs6490.py").write_text(source)
+        result = self.cli("--max-new", "1", "hello")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["token_ids"], [4])
+
+    def test_serve_keeps_model_and_formats_each_prompt(self):
+        with subprocess.Popen(
+            [
+                "xylo-npu",
+                "--json",
+                "serve",
+                "--port",
+                "0",
+                "--model",
+                REPO,
+                "--path",
+                f"{REPO}={self.model}",
+                "--qc-python",
+                sys.executable,
+                "--qc-runner",
+                str(self.scripts),
+            ],
+            text=True,
+            stdout=subprocess.PIPE,
+        ) as process:
+            try:
+                from urllib.parse import urlparse
+
+                url = urlparse(json.loads(process.stdout.readline())["url"])
+                for prompt, answer, stream in (
+                    ("hello", "one", False),
+                    ("short", "two", True),
+                ):
+                    conn = HTTPConnection(url.hostname, url.port, timeout=20)
+                    try:
+                        conn.request(
+                            "POST",
+                            "/v1/chat/completions",
+                            json.dumps(
+                                {
+                                    "model": REPO,
+                                    "messages": [
+                                        {"role": "system", "content": "default"},
+                                        {"role": "user", "content": prompt},
+                                    ],
+                                    "stream": stream,
+                                }
+                            ),
+                        )
+                        response = conn.getresponse()
+                        body = response.read().decode()
+                        self.assertEqual(response.status, 200, body)
+                        if stream:
+                            self.assertIn('"content": "two"', body)
+                            self.assertIn('"finish_reason": "length"', body)
+                            self.assertTrue(body.endswith("data: [DONE]\n\n"))
+                        else:
+                            choice = json.loads(body)["choices"][0]
+                            self.assertEqual(choice["message"]["content"], answer)
+                            self.assertEqual(choice["finish_reason"], "stop")
+                    finally:
+                        conn.close()
+                self.assertEqual((self.model / "events").read_text(), "load\n")
+            finally:
+                process.terminate()
+                process.wait(timeout=20)
+        self.assertEqual((self.model / "events").read_text(), "load\nclose\n")
+
+    def test_resolve_requires_contexts_and_does_not_start_runner(self):
+        config = WorkerConfig(Path(sys.executable), self.scripts)
+        runtime = Runtime(plugins=[plugin(config)], exports={REPO: self.model})
+        self.assertEqual(runtime.resolve(REPO).device, "0")
+        self.assertFalse((self.model / "events").exists())
+        (self.model / FIXTURE["lm_head_ctx"]).unlink()
+        with self.assertRaises(FileNotFoundError):
+            runtime.resolve(REPO)

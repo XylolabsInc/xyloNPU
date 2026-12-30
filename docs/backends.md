@@ -61,9 +61,21 @@ Protocol 1 drives one chip and decodes greedily, so sampling options, `--chips` 
 
 ## QCS6490 DragonWing
 
-Suffix `-QC`. Mock only. With a downloaded export, it reads the QNN runner's `manifest.json` and the tokenizer, and follows the runner's generation loop with scripted IDs.
+Suffix `-QC`. On the board, install xyloNPU with the `exports` extra and set up the QNN SDK and the export's runner environment. Pass the Python with `onnxruntime-qnn` and the runner's dependencies to `--qc-python`.
 
-`doctor` also verifies the ONNX contexts, their `.bin` files, the split LM head and `qnn_multipd.py` if the export has one. It never runs that script.
+```sh
+repo=Xylolabs/Qwen3-0.6B-QC
+xylo-npu fetch "$repo" --include manifest.json --include MANIFEST --include tokenizer.json \
+  --include '*.py' --include '*_ctx*' --include '*.npy' --include '*.npz'
+xylo-npu run "$repo" "Hello" --qc-python /path/to/qnn-env/bin/python
+xylo-npu serve --model "$repo" --qc-python /path/to/qnn-env/bin/python
+```
+
+The worker uses runner scripts from the selected revision of a `Xylolabs/` Hub cache snapshot. Use `--qc-runner DIR` for a separate local runner source directory. Use `--path` to select the model files or a specific cached snapshot.
+
+The runner formats a single user turn and supplies the decoding defaults and stop IDs. The standard `run_qnn_llm.py` also accepts a leading system turn. The worker returns token IDs after generation, and `serve` keeps the model loaded between requests.
+
+`--mock` uses scripted IDs. `doctor` checks the export files without starting the worker.
 
 ## Apple Neural Engine
 

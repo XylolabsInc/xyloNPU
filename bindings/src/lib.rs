@@ -206,7 +206,13 @@ impl Route {
     ) -> PyResult<(&'static str, usize, Vec<Token>)> {
         let mode = Mode::parse(mode).map_err(to_python)?;
         let mut session = Adapter::new(backend);
-        let prompt = core::admit(&mut session, &self.0, mode, max_new, |session| {
+        let allow_short = session.session.hasattr("allow_short_generation")?
+            && session
+                .session
+                .getattr("allow_short_generation")?
+                .is_truthy()?;
+        let admission_limit = if allow_short { max_new.min(1) } else { max_new };
+        let prompt = core::admit(&mut session, &self.0, mode, admission_limit, |session| {
             let (tokens, stops, context) =
                 session.check(prepare.call0().and_then(|v| v.extract()))?;
             Ok(Prompt {
@@ -217,11 +223,19 @@ impl Route {
         })
         .map_err(|error| session.to_python(error))?;
         // A session with its own token loop takes the callback; the others are stepped.
-        let ids = if session.session.hasattr("generate")? {
-            session
+        let mut finished_without_id = false;
+        let ids: Vec<Token> = if session.session.hasattr("generate")? {
+            let ids = session
                 .session
                 .call_method1("generate", (&prompt.tokens, &prompt.stops, max_new, emit))?
-                .extract()?
+                .extract()?;
+            finished_without_id = allow_short
+                && session.session.hasattr("finished_without_stop_id")?
+                && session
+                    .session
+                    .getattr("finished_without_stop_id")?
+                    .is_truthy()?;
+            ids
         } else {
             let mut raised = None;
             let ids = session.generate(&prompt, max_new, &mut |id| {
@@ -237,9 +251,15 @@ impl Route {
                 (Err(error), None) => return Err(session.to_python(error)),
             }
         };
-        let done = core::complete(&prompt, max_new, &ids).map_err(to_python)?;
+        let limit = if allow_short && (!ids.is_empty() || finished_without_id) {
+            max_new.min(ids.len() as u32)
+        } else {
+            max_new
+        };
+        let done = core::complete(&prompt, limit, &ids).map_err(to_python)?;
         let reason = match done.reason {
             core::Finish::Stop => "stop",
+            core::Finish::Length if finished_without_id => "stop",
             core::Finish::Length => "length",
         };
         Ok((reason, done.prompt_tokens, ids))

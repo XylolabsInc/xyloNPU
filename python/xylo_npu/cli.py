@@ -52,6 +52,25 @@ def _runtime(args) -> tuple[Runtime, int | None]:
         ):
             raise ValueError(f"--path names an unrequested model {name}")
         paths[name] = Path(path)
+    qc_python = args.qc_python
+    if args.qc_runner is not None and qc_python is None:
+        raise ValueError("--qc-runner needs --qc-python")
+    if qc_python is not None:
+        from .plugins import qcs6490
+
+        selected = [repo] if repo else getattr(args, "model", None) or []
+        if (
+            mode != "device"
+            or getattr(args, "catalog", False)
+            or (selected and not any(name.endswith("-QC") for name in selected))
+        ):
+            raise ValueError("--qc-python needs a -QC export in device mode")
+        plugins = [
+            p
+            for p in (installed(mode) if plugins is None else plugins)
+            if p.name != "qcs6490"
+        ]
+        plugins.append(qcs6490.plugin(qcs6490.WorkerConfig(qc_python, args.qc_runner)))
     keep = args.command == "serve"
     runtime = Runtime(mode=mode, plugins=plugins, exports=paths, keep_loaded=keep)
     return runtime, max_new
@@ -96,6 +115,15 @@ def _parser() -> Parser:
             action="append",
             metavar="[REPO=]PATH",
             help="local export directory or file instead of the Hub cache",
+        )
+        command.add_argument(
+            "--qc-python", type=Path, metavar="PY", help="Python with onnxruntime-qnn"
+        )
+        command.add_argument(
+            "--qc-runner",
+            type=Path,
+            metavar="DIR",
+            help="local QNN runner source directory",
         )
     for command in (run, resolve, doctor):
         command.add_argument(

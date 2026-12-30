@@ -25,7 +25,7 @@
 
 xyloNPU runs text generation from Hugging Face model exports, with backends for DEEPX DX-M1, Mobilint ARIES, Tenstorrent Tensix, QCS6490 DragonWing and Apple Neural Engine. The end of the Hugging Face repo name (such as `-DEEPX`) picks the backend. Use it from the command line, from Python, or through a local OpenAI-style chat server.
 
-Whole models run on Mobilint ARIES (the MLA100 card), DEEPX DX-M1 and Tenstorrent cards, one card at a time. On MLA100 and DX-M1 the NPU does the matrix projections and the LM head, and the host does the rest of each step, including attention over the KV cache ([split](docs/backends.md)). QCS6490 is mock only.
+Whole models run on Mobilint ARIES (the MLA100 card), DEEPX DX-M1 and Tenstorrent cards, one card at a time. On MLA100 and DX-M1 the NPU does the matrix projections and the LM head, and the host does the rest of each step, including attention over the KV cache ([split](docs/backends.md)). QCS6490 uses the export's QNN runner on the board.
 
 On a Mac with Apple silicon and macOS 15 or later, the optional `ane` backend runs `-CoreML` language models on the Neural Engine. Core ML gives a few operations to the CPU. See [Mac setup](docs/agent-quickstart.md#mac-setup).
 
@@ -48,7 +48,7 @@ curl -sSf https://sh.rustup.rs | sh -s -- -y
 curl -LsSf https://astral.sh/uv/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
 
-git clone --branch v0.4.0 --depth 1 https://github.com/XylolabsInc/xyloNPU.git && cd xyloNPU
+git clone --branch v0.5.0 --depth 1 https://github.com/XylolabsInc/xyloNPU.git && cd xyloNPU
 uv venv --python 3.14 && . .venv/bin/activate
 uv pip install .
 xylo-npu run fixture/tiny-DEEPX "Hello" --mock
@@ -82,19 +82,17 @@ xylo-npu run Xylolabs/Qwen3-0.6B-CoreML "Hello"
 
 ## Chips
 
-| Chip | Repo name ends in | Mock | Simulator | Card |
+| Chip | Repo name ends in | Mock | Simulator | Hardware |
 | --- | --- | --- | --- | --- |
 | [DEEPX DX-M1](docs/backends.md#deepx-dx-m1) | `-DEEPX` | yes | no | build option |
 | [Mobilint ARIES](docs/backends.md#mobilint-aries) | `-Mobilint-ARIES` | yes | build option | build option |
 | [Tenstorrent Tensix](docs/backends.md#tenstorrent-tensix) | `-Tenstorrent-Tensix` | no | ttsim | yes |
-| [QCS6490 DragonWing](docs/backends.md#qcs6490-dragonwing) | `-QC` | yes | no | no |
+| [QCS6490 DragonWing](docs/backends.md#qcs6490-dragonwing) | `-QC` | yes | no | QNN worker |
 | [Apple Neural Engine](docs/backends.md#apple-neural-engine) | `-CoreML` | yes | no | macOS build option |
 
 For `-tt-model` bundles xyloNPU only checks the metadata.
 
 ## Hardware checks
-
-All rows but QCS6490 ran through xyloNPU. QCS6490 ran with its own runner.
 
 | Target | What ran | Result |
 | --- | --- | --- |
@@ -102,11 +100,9 @@ All rows but QCS6490 ran through xyloNPU. QCS6490 ran with its own runner.
 | Mobilint MLA100, firmware 1.2.8 | Qwen3-1.7B, `qwen3_1p7b_w6a16o16_global8.mxqpack` (2026-12-23) | Five prompts with `run`, one of them 1,233 tokens long, with 2 to 64 generated tokens: token IDs and text equal `aries-rt pack-llm`. Four of them with `serve`: same text |
 | DEEPX DX-M1, firmware 2.8.1, driver `dxm1-open` 3.2.3 | Qwen3-0.6B, xyloNPU v0.2.0 (2026-12-24) | Four prompts of 13 to 31 tokens with `run`, 2 to 64 generated tokens: token IDs and text equal `dx_open_llm`. Three of them with `serve`: same text |
 | Apple M4 (Mac mini), macOS 27.3 | [Qwen3-0.6B](https://huggingface.co/Xylolabs/Qwen3-0.6B-CoreML) and [Qwen3-1.7B](https://huggingface.co/Xylolabs/Qwen3-1.7B-CoreML), 8-bit, contexts of 1,024 and 2,048 tokens (2026-12-27) | 32 questions in English and Korean with `serve`: at 2,304 of 2,338 positions (0.6B) and 3,060 of 3,083 (1.7B) the FP32 model would have picked the same next token. Both contexts gave the same text, also after pauses of up to 30 s |
-| QCS6490 DragonWing | Qwen3-0.6B with the standalone QNN runner | Both test prompts answered correctly |
+| QCS6490 DragonWing | `run` and `serve` on the board with [Qwen3-0.6B-QC](https://huggingface.co/Xylolabs/Qwen3-0.6B-QC) and [Llama-3.2-1B-Instruct-QC](https://huggingface.co/Xylolabs/Llama-3.2-1B-Instruct-QC) (2026-12-30) | `run` returned the same token IDs as the export's own runner, and `serve` answered two requests with the model kept loaded |
 
-On both cards and on the Mac the server kept the model loaded between requests, also after a client left in the middle of a reply. Sampling is not offered; decoding is greedy.
-
-xyloNPU also parsed 132 `-QC` export manifests without a device. It accepted all 45 LLM exports and rejected the 87 others.
+On the MLA100, DX-M1 and Mac, the server kept the model loaded between requests, including after a client left during a reply.
 
 ## Related
 

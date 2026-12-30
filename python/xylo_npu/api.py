@@ -50,7 +50,9 @@ class StreamSession(Protocol):
     every selected ID, and lets an exception from `emit` end the generation. With `reusable`,
     a second `load_artifact` keeps the loaded model and `generate` starts from an empty cache.
     The runtime calls an optional `prepare_to_keep` method before the first load when it
-    will keep the model between chats."""
+    will keep the model between chats. Set `allow_short_generation` if the backend can
+    enforce its own generation limit. Set `finished_without_stop_id` after generation
+    if the runner stopped on an ID that it strips from its output."""
 
     reusable: bool
 
