@@ -39,14 +39,13 @@ METADATA = (".txt", ".json", ".jinja", ".bf16", ".f16", ".f32")
 
 
 def _check_graph(path: Path) -> None:
-    # Match dxnn::Container's v9 preamble and bounded header read, also in
-    # builds without the optional dense decoder.
+    # The public dxnn::Container parser defines the preamble and header size limit.
     with path.open("rb") as graph:
         prefix = graph.read(32)
         if len(prefix) != 32:
             raise ValueError(f"truncated DXNN header in {path.name}")
-        magic, version, size, checksum = struct.unpack_from("<4sIQI", prefix)
-        if magic != b"DXNN" or version != 9 or not 0 < size <= 4 << 20:
+        magic, version, size, reserved, checksum = struct.unpack_from("<4sIIII", prefix)
+        if magic != b"DXNN" or version != 9 or reserved or not 0 < size <= 16 << 20:
             raise ValueError(f"{path.name} needs a DXNN v9 header")
         raw = graph.read(size)
         if len(raw) != size or zlib.crc32(raw) != checksum:

@@ -21,8 +21,7 @@ def pack_header(version):
     return first + struct.pack("<I", zlib.crc32(first))
 
 
-def graph_data():
-    header = b'{"version":9}'
+def graph_data(header=b'{"version":9}'):
     return (
         struct.pack("<4sIQI12x", b"DXNN", 9, len(header), zlib.crc32(header)) + header
     )
@@ -126,6 +125,13 @@ class LayoutTests(unittest.TestCase):
             else:
                 with self.assertRaisesRegex(ValueError, "DXNN"):
                     self.inspect(repo, path)
+
+    def test_dxnn_header_can_exceed_the_metadata_limit(self):
+        repo = "org/large-header-DEEPX"
+        header = b'{"version":9}'.ljust(5 << 20)
+        self.put("model.dxnn", graph_data(header))
+        self.seal(repo)
+        self.assertEqual(self.inspect(repo), {"format": "dxnn", "graphs": 1})
 
     def test_tensix_bundle_reconciles_both_pins_without_running_code(self):
         for stem, engine, chips in [
