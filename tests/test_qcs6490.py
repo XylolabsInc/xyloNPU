@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
+import base64
 import copy
 import hashlib
 import json
@@ -9,10 +10,13 @@ import shutil
 import subprocess
 import sys
 import unittest
+import wave
+from contextlib import closing
 from http.client import HTTPConnection
 from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Thread
 
 from xylo_npu import Runtime
 from xylo_npu.plugins.qcs6490 import (
@@ -23,6 +27,7 @@ from xylo_npu.plugins.qcs6490 import (
     WorkerConfig,
     plugin,
 )
+from xylo_npu.server import server
 
 REPO = "fixture/tiny-QC"
 # The layout fields of a published Llama-3.2-1B-Instruct-QC manifest, without KV scales.
@@ -331,6 +336,76 @@ def main():
                 self.assertEqual(answer["prompt_tokens"], 2)
                 self.assertEqual((answer["token_ids"], answer["finish_reason"]), (ids, reason))
 
+    def test_image_cli_python_and_http_match_runner(self):
+        manifest = json.loads((self.model / "manifest.json").read_text())
+        manifest.update(
+            arch="paddleocr_vl", num_visual_tokens=2, image_token_id=1, past_len=8,
+            vision={"ctx": "vision_ctx.onnx"},
+        )
+        (self.model / "manifest.json").write_text(json.dumps(manifest))
+        for name in ("rope_1d.npz", "vision_ctx.onnx"):
+            (self.model / name).write_bytes(b"fixture")
+        self.write_manifest(self.model)
+        script = self.scripts / "run_paddleocr_vl_qcs6490.py"
+        shutil.copyfile(Path(__file__).with_name("fake_qnn_ocr_runner.py"), script)
+        image = self.root / "page.png"
+        image.write_bytes(b"page one")
+        standalone = subprocess.check_output(
+            [sys.executable, str(script), "--model-dir", str(self.model), "--image", str(image)],
+            text=True,
+        )
+        expected = json.loads(standalone)
+        cli = self.cli("--image", str(image))
+        self.assertEqual(cli.returncode, 0, cli.stderr)
+        answer = json.loads(cli.stdout)
+        self.assertEqual(answer["text"], expected["text"])
+        self.assertEqual(answer["prompt_tokens"], expected["prompt_tokens"])
+        self.assertEqual((answer["token_ids"], answer["finish_reason"]), ([4], "stop"))
+        self.assertEqual((self.model / "events").read_text(), "load\nvision\n")
+
+        config = WorkerConfig(Path(sys.executable), self.scripts)
+        runtime = Runtime(plugins=[plugin(config)], exports={REPO: self.model}, keep_loaded=True)
+        self.addCleanup(runtime.close)
+        too_long = [{"role": "user", "content": "one " * 8}]
+        with self.assertRaisesRegex(ValueError, "exceeds context"):
+            runtime.chat(REPO, too_long, image=image)
+        answer = runtime.chat(REPO, [{"role": "user", "content": "OCR:"}], image=image)
+        self.assertEqual(answer.text, expected["text"])
+        self.assertEqual((self.model / "events").read_text(), "load\nvision\nvision\n")
+        runtime.close()
+
+        with server(runtime, [REPO], port=0) as httpd:
+            thread = Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02})
+            thread.start()
+            conn = HTTPConnection(*httpd.server_address, timeout=20)
+            try:
+                for pixels, stream, output in (
+                    (b"page one", False, expected["text"]),
+                    (b"page two", True, "<doc>two</doc>"),
+                ):
+                    data = base64.b64encode(pixels).decode()
+                    parts = [
+                        {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{data}"}},
+                        {"type": "text", "text": "OCR:"},
+                    ]
+                    conn.request(
+                        "POST", "/v1/chat/completions",
+                        json.dumps({"model": REPO, "messages": [{"role": "user", "content": parts}], "stream": stream}),
+                    )
+                    response = conn.getresponse()
+                    body = response.read().decode()
+                    self.assertEqual(response.status, 200, body)
+                    if stream:
+                        self.assertIn(json.dumps({"content": output}), body)
+                        self.assertTrue(body.endswith("data: [DONE]\n\n"))
+                    else:
+                        self.assertEqual(json.loads(body)["choices"][0]["message"]["content"], output)
+                self.assertEqual((self.model / "events").read_text(), "load\nvision\nvision\n")
+            finally:
+                conn.close()
+                httpd.shutdown()
+                thread.join()
+
     def test_runner_failure_reports_stage_and_rolls_back(self):
         source = self.script.read_text()
         self.script.write_text(
@@ -340,6 +415,83 @@ def main():
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("QCS6490 generate: RuntimeError: worker failure", result.stderr)
         self.assertEqual((self.model / "events").read_text(), "load\nclose\n")
+
+    def test_audio_cli_python_and_http_match_runner(self):
+        manifest = json.loads((self.model / "manifest.json").read_text())
+        for name in ("rot_q.fp16.npy", "mel_filters.npy", "embed_positions.fp16.npy"):
+            (self.model / name).write_bytes(b"fixture")
+        waves = []
+        for value, frames in ((1, 3), (0, 4)):
+            path = self.root / f"speech-{value}.wav"
+            with wave.open(str(path), "wb") as wav:
+                wav.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+                wav.writeframes(bytes((value, 0)) * frames)
+            waves.append(path)
+        user = [{"role": "user", "content": ""}]
+        for arch, script_name, fields, token_counts in (
+            ("qwen3_asr", "run_qwen3_asr_qc.py", {"ctx_len": 32}, [5, 6]),
+            ("whisper", "run_whisper_qc.py", {
+                "max_target_positions": 32, "sot_id": 1, "lang_ids": {"en": 6},
+                "transcribe_id": 1, "notimestamps_id": 1, "eos_id": 2,
+            }, [4, 4]),
+        ):
+            with self.subTest(arch=arch):
+                model = {key: value for key, value in manifest.items() if key != "ctx_len"}
+                model.update(arch=arch, past_len=31, **fields)
+                (self.model / "manifest.json").write_text(json.dumps(model))
+                self.write_manifest(self.model)
+                script = self.scripts / script_name
+                shutil.copyfile(Path(__file__).with_name("fake_qnn_asr_runner.py"), script)
+                standalone = subprocess.check_output(
+                    [sys.executable, str(script), "--model-dir", str(self.model), "--wav", str(waves[0])],
+                    text=True,
+                )
+                expected = json.loads(standalone)
+                (self.model / "events").unlink()
+                cli = self.cli("--audio", str(waves[0]))
+                self.assertEqual(cli.returncode, 0, cli.stderr)
+                answer = json.loads(cli.stdout)
+                self.assertEqual(answer["text"], expected["text"])
+                self.assertEqual(answer["prompt_tokens"], token_counts[0])
+                self.assertEqual(answer["completion_tokens"], expected["gen_tokens"])
+                self.assertEqual((answer["token_ids"], answer["finish_reason"]), ([4, 5], "stop"))
+                self.assertEqual((self.model / "events").read_text(), "load\naudio\n")
+                (self.model / "events").unlink()
+
+                config = WorkerConfig(Path(sys.executable), self.scripts)
+                with closing(Runtime(plugins=[plugin(config)], exports={REPO: self.model}, keep_loaded=True)) as runtime:
+                    answer = runtime.chat(REPO, user, audio=waves[0].read_bytes(), max_new=1)
+                    self.assertEqual((answer.text, answer.token_ids, answer.finish_reason), (
+                        "Transcript: one", [4], "length",
+                    ))
+                    with self.assertRaisesRegex(ValueError, "needs audio"):
+                        runtime.chat(REPO, user)
+                    with self.assertRaisesRegex(ValueError, "audio-only"):
+                        runtime.chat(REPO, [{"role": "user", "content": "hi"}], audio=waves[0])
+
+                    with server(runtime, [REPO], port=0) as httpd:
+                        thread = Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02})
+                        thread.start()
+                        conn = HTTPConnection(*httpd.server_address, timeout=20)
+                        try:
+                            for path, count, output in zip(waves, token_counts, (expected["text"], "Transcript: two one"), strict=True):
+                                data = base64.b64encode(path.read_bytes()).decode()
+                                parts = [{"type": "input_audio", "input_audio": {"format": "wav", "data": data}}]
+                                conn.request("POST", "/v1/chat/completions", json.dumps({
+                                    "model": REPO, "messages": [{"role": "user", "content": parts}],
+                                }))
+                                response = conn.getresponse()
+                                body = json.loads(response.read())
+                                self.assertEqual(response.status, 200, body)
+                                self.assertEqual(body["choices"][0]["message"]["content"], output)
+                                self.assertEqual(body["usage"]["prompt_tokens"], count)
+                        finally:
+                            conn.close()
+                            httpd.shutdown()
+                            thread.join()
+                    events = "load\naudio\n" * 3 if arch == "qwen3_asr" else "load\naudio\naudio\naudio\n"
+                    self.assertEqual((self.model / "events").read_text(), events)
+                (self.model / "events").unlink()
 
     def test_qwen_drive_only_requires_the_text_graphs(self):
         manifest = json.loads((self.model / "manifest.json").read_text())

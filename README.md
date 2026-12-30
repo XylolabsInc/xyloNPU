@@ -82,13 +82,13 @@ xylo-npu run Xylolabs/Qwen3-0.6B-CoreML "Hello"
 
 ## Chips
 
-| Chip | Repo name ends in | Mock | Simulator | Hardware |
-| --- | --- | --- | --- | --- |
-| [DEEPX DX-M1](docs/backends.md#deepx-dx-m1) | `-DEEPX` | yes | no | build option |
-| [Mobilint ARIES](docs/backends.md#mobilint-aries) | `-Mobilint-ARIES` | yes | build option | build option |
-| [Tenstorrent Tensix](docs/backends.md#tenstorrent-tensix) | `-Tenstorrent-Tensix` | no | ttsim | yes |
-| [QCS6490 DragonWing](docs/backends.md#qcs6490-dragonwing) | `-QC` | yes | no | QNN worker |
-| [Apple Neural Engine](docs/backends.md#apple-neural-engine) | `-CoreML` | yes | no | macOS build option |
+| Chip | Repo name ends in | Input | Mock | Simulator | Hardware |
+| --- | --- | --- | --- | --- | --- |
+| [DEEPX DX-M1](docs/backends.md#deepx-dx-m1) | `-DEEPX` | text | yes | no | build option |
+| [Mobilint ARIES](docs/backends.md#mobilint-aries) | `-Mobilint-ARIES` | text | yes | build option | build option |
+| [Tenstorrent Tensix](docs/backends.md#tenstorrent-tensix) | `-Tenstorrent-Tensix` | text | no | ttsim | yes |
+| [QCS6490 DragonWing](docs/backends.md#qcs6490-dragonwing) | `-QC` | text, image, audio | yes | no | QNN worker |
+| [Apple Neural Engine](docs/backends.md#apple-neural-engine) | `-CoreML` | text | yes | no | macOS build option |
 
 For `-tt-model` bundles xyloNPU only checks the metadata.
 

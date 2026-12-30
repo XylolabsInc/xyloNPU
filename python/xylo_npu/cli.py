@@ -85,6 +85,9 @@ def _parser() -> Parser:
     run = commands.add_parser("run", help="generate one reply")
     run.add_argument("repo")
     run.add_argument("prompt", nargs="?", help="defaults to stdin")
+    media = run.add_mutually_exclusive_group()
+    media.add_argument("--image", type=Path, help="image file for a QCS6490 vision export")
+    media.add_argument("--audio", type=Path, help="WAV file for a QCS6490 speech export")
     run.add_argument(
         "--max-new", type=int, help="limit generated token IDs, including a stop ID"
     )
@@ -232,11 +235,15 @@ def _execute(args) -> None:
             print(info["backend"], info["device"], info["path"] or "-", sep="\t")
             _explain(info)
     else:
-        prompt = args.prompt if args.prompt is not None else sys.stdin.read()
+        prompt = args.prompt
+        if prompt is None:
+            prompt = "" if args.image is not None or args.audio is not None else sys.stdin.read()
         reply = runtime.chat(
             args.repo,
             [{"role": "user", "content": prompt}],
-            max_new=args.max_new if args.max_new is not None else tensix_max_new or 64,
+            image=args.image,
+            audio=args.audio,
+            max_new=args.max_new if args.max_new is not None else tensix_max_new,
             stream=None if args.json else lambda text: print(text, end="", flush=True),
         )
         print(json.dumps(asdict(reply)) if args.json else "")

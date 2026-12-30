@@ -75,6 +75,24 @@ The worker uses runner scripts from the selected revision of a `Xylolabs/` Hub c
 
 The runner formats a single user turn and supplies the decoding defaults and stop IDs. The standard `run_qnn_llm.py` also accepts a leading system turn. The worker returns token IDs after generation, and `serve` keeps the model loaded between requests.
 
+PaddleOCR-VL and Granite Docling take one image. An empty prompt uses the runner's OCR or DocLang prompt. Qwen3-VL, LFM2.5-VL, MiniCPM-V, Unlimited-OCR, Molmo3 and LocateAnything also accept an image with a user prompt.
+
+```sh
+xylo-npu run Xylolabs/PaddleOCR-VL-1.8-QC 'OCR:' --image page.png \
+  --qc-python /path/to/qnn-env/bin/python
+```
+
+Pass `image=Path("page.png")` or image bytes to Python's `Runtime.chat`. For `serve`, use one user message with `text` and `image_url` content parts. Set `image_url.url` to a base64 data URL such as `data:image/png;base64,...`.
+
+Qwen3-ASR-1.7B, distil-large-v3.5, whisper-large-v3 and whisper-large-v3-turbo transcribe one PCM WAV file using the runner's default language.
+
+```sh
+xylo-npu run Xylolabs/Qwen3-ASR-1.7B-QC --audio speech.wav \
+  --qc-python /path/to/qnn-env/bin/python
+```
+
+In Python, pass `audio=Path("speech.wav")` or WAV bytes to `Runtime.chat` with one empty user message. For `serve`, use one user message with an `input_audio` part. Set `input_audio.format` to `wav` and `input_audio.data` to the base64-encoded file. The JSON body limit is 1 MiB.
+
 `--mock` uses scripted IDs. `doctor` checks the export files without starting the worker.
 
 ## Apple Neural Engine

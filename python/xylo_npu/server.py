@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
-"""Loopback-only, single-request HTTP server for text chat."""
+"""Loopback-only, single-request HTTP server for chat."""
 
+import base64
 import json
+import re
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -20,6 +22,60 @@ FIELDS = {
     "stream",
     "temperature",
 }
+IMAGE_URL = re.compile(r"data:image/[a-zA-Z0-9.+-]+;base64,")
+
+
+def _content_parts(messages):
+    """Normalize OpenAI-style user parts to text and one media attachment."""
+    if not isinstance(messages, list):
+        return messages, {}
+    normalized = []
+    media = {}
+    for message in messages:
+        if not isinstance(message, dict) or not isinstance(message.get("content"), list):
+            normalized.append(message)
+            continue
+        parts = message["content"]
+        if message.get("role") != "user" or not parts:
+            raise ValueError("expected content parts in a user message")
+        text = []
+        for part in parts:
+            kind = part.get("type") if isinstance(part, dict) else None
+            if kind == "text" and set(part) == {"type", "text"} and isinstance(part["text"], str):
+                text.append(part["text"])
+            elif kind == "image_url" and set(part) == {"type", "image_url"}:
+                value = part["image_url"]
+                if (
+                    media
+                    or not isinstance(value, dict)
+                    or value.keys() - {"url", "detail"}
+                    or value.get("detail", "auto") != "auto"
+                    or not isinstance(value.get("url"), str)
+                    or (header := IMAGE_URL.match(value["url"])) is None
+                ):
+                    raise ValueError("expected one image_url with a base64 image data URL")
+                media["image"] = base64.b64decode(value["url"][header.end():], validate=True)
+            elif kind == "input_audio" and set(part) == {"type", "input_audio"}:
+                value = part["input_audio"]
+                if (
+                    media
+                    or not isinstance(value, dict)
+                    or set(value) != {"format", "data"}
+                    or value["format"] != "wav"
+                    or not isinstance(value["data"], str)
+                ):
+                    raise ValueError("expected one input_audio with base64 WAV data")
+                media["audio"] = base64.b64decode(value["data"], validate=True)
+            else:
+                raise ValueError("unsupported content part")
+        normalized.append({**message, "content": "".join(text)})
+    if media:
+        kind, data = next(iter(media.items()))
+        if not data:
+            raise ValueError(f"empty {kind} data")
+        if len(normalized) != 1:
+            raise ValueError(f"{kind} input takes a single user message")
+    return normalized, media
 
 
 def server(
@@ -132,11 +188,16 @@ def server(
                     chunk({"content": text})
 
             stream = body.get("stream", False)
+            messages, media = _content_parts(body.get("messages"))
+            limit = body.get("max_completion_tokens", body.get("max_tokens"))
+            if limit is None and body.keys() & {"max_tokens", "max_completion_tokens"}:
+                raise ValueError("max_new must be a positive 32-bit integer")
             answer = runtime.chat(
                 body["model"],
-                body.get("messages"),
-                max_new=body.get("max_completion_tokens", body.get("max_tokens", 64)),
+                messages,
+                max_new=limit,
                 stream=send if stream else None,
+                **media,
             )
             if stream:
                 send("")

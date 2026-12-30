@@ -4,7 +4,7 @@
 """One host entry point for the CLI, HTTP handler and Python clients."""
 
 from collections.abc import Callable, Iterable, Mapping
-from contextlib import closing
+from contextlib import closing, nullcontext
 from dataclasses import dataclass
 from importlib.metadata import distribution, entry_points
 from pathlib import Path
@@ -177,11 +177,18 @@ class Runtime:
         repo: str,
         messages: Messages,
         *,
-        max_new: int = 64,
+        image: str | Path | bytes | None = None,
+        audio: str | Path | bytes | None = None,
+        max_new: int | None = None,
         stream: Callable[[str], None] | None = None,
     ) -> Completion:
-        if type(max_new) is not int or not 1 <= max_new <= 2**32 - 1:
+        """Generate text with optional image or WAV input as a path or bytes."""
+        if max_new is not None and (
+            type(max_new) is not int or not 1 <= max_new <= 2**32 - 1
+        ):
             raise ValueError("max_new must be a positive 32-bit integer")
+        if image is not None and audio is not None:
+            raise ValueError("supply one image or one audio file")
         if (
             not isinstance(messages, list)
             or not messages
@@ -226,13 +233,22 @@ class Runtime:
                 return original(session.prepare, messages)
 
             try:
-                reason, inputs, ids = route.generate(
-                    session,
-                    self.mode,
-                    max_new,
-                    prepare,
-                    lambda token: original(emit, token),
-                )
+                request = nullcontext(max_new or 64)
+                if image is not None or audio is not None:
+                    kind, source = ("image", image) if image is not None else ("audio", audio)
+                    media_input = getattr(session, "media_input", None)
+                    if media_input is None:
+                        keep = True
+                        raise ValueError(f"{route.backend} does not accept {kind} input")
+                    request = media_input(kind, source, max_new)
+                with request as limit:
+                    reason, inputs, ids = route.generate(
+                        session,
+                        self.mode,
+                        limit,
+                        prepare,
+                        lambda token: original(emit, token),
+                    )
                 keep = True
                 placement = session.placement()
                 flush = getattr(session, "flush_text", None)

@@ -4,6 +4,7 @@
 import json
 import unittest
 from http.client import HTTPConnection
+from importlib.metadata import version
 from threading import Thread
 
 from xylo_npu import Runtime
@@ -34,7 +35,7 @@ class ChatTests(unittest.TestCase):
                     "POST", path, json.dumps(body), {"Content-Type": "application/json"}
                 )
             response = conn.getresponse()
-            self.assertEqual(response.headers["Server"], "xylo-npu/0.5.0")
+            self.assertEqual(response.headers["Server"], f"xylo-npu/{version('xylo-npu')}")
             data = response.read().decode()
             if response.headers.get_content_type() == "application/json":
                 data = json.loads(data)
@@ -80,9 +81,41 @@ class ChatTests(unittest.TestCase):
             ({"temperature": 0.5}, 400),
             ({"temperature": False}, 400),
             ({"max_tokens": True}, 400),
+            ({"max_tokens": None}, 400),
             ({"max_tokens": 2, "max_completion_tokens": 3}, 400),
             ({"tools": []}, 400),
         ]:
             code, body = self.request(body={**self.payload, "stream": True, **patch})
             self.assertEqual(code, status)
             self.assertIn("error", body)
+
+    def test_refuses_image_paths_urls_and_text_only_backend(self):
+        for url in ("file:///tmp/image.png", "https://example.com/image.png",
+                    "data:image/png;base64,%%%", "data:image/png;base64,YWJj"):
+            status, body = self.request(body={
+                **self.payload,
+                "messages": [{
+                    "role": "user",
+                    "content": [{"type": "image_url", "image_url": {"url": url}}],
+                }],
+                "stream": True,
+            })
+            self.assertEqual(status, 400)
+            self.assertIn("error", body)
+
+    def test_refuses_invalid_audio_and_audio_on_text_only_backend(self):
+        for format_, data, error in (
+            ("mp3", "YWJj", "expected one input_audio"),
+            ("wav", "", "empty audio data"),
+            ("wav", "%%%", "base64"),
+            ("wav", "YWJj", "does not accept audio input"),
+        ):
+            status, body = self.request(body={
+                **self.payload,
+                "messages": [{
+                    "role": "user",
+                    "content": [{"type": "input_audio", "input_audio": {"format": format_, "data": data}}],
+                }],
+            })
+            self.assertEqual(status, 400)
+            self.assertIn(error, str(body))

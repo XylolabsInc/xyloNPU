@@ -11,6 +11,7 @@ import shutil
 import signal
 import socket
 from collections.abc import Callable
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from subprocess import Popen, TimeoutExpired
@@ -20,7 +21,14 @@ from typing import Literal
 from .. import exports
 from ..api import Budget, Files, Messages, Plugin, Prompt, TextStream, single_user
 from .mock import EOS, ExportText, MockSession
-from .qcs6490_worker import encode_line, read_line, token_ids
+from .qcs6490_worker import (
+    AUDIO_LIMITS,
+    IMAGE_LIMITS,
+    IMAGE_REQUIRED,
+    encode_line,
+    read_line,
+    token_ids,
+)
 
 FILES = Files(
     (
@@ -369,6 +377,24 @@ RUNNERS = {
         ("run_unlimited_ocr2_qcs6490.py",),
         ("embed_tokens.fp16.npy", "rope_tables.npz", "vision_special.npz"),
     ),
+    "paddleocr_vl": RunnerSpec(
+        "QnnHtpPaddleOCRVL",
+        ("run_paddleocr_vl_qcs6490.py",),
+        ("embed_tokens.fp16.npy", "rope_1d.npz"),
+    ),
+    "granite_docling": RunnerSpec(
+        "QnnHtpGraniteDocling", ("run_granite_docling_qcs6490.py",)
+    ),
+    "qwen3_asr": RunnerSpec(
+        "QnnHtpQwen3ASR",
+        ("run_qwen3_asr_qc.py",),
+        ("embed_tokens.fp16.npy", "rope_tables.npz", "rot_q.fp16.npy", "mel_filters.npy"),
+    ),
+    "whisper": RunnerSpec(
+        "QnnHtpWhisper",
+        ("run_whisper_qc.py",),
+        ("embed_tokens.fp16.npy", "embed_positions.fp16.npy", "mel_filters.npy"),
+    ),
 }
 # These runners use the same positional prompt-ID interface and manifest layout.
 STANDARD_ARCHES = ("", "llama", "mistral", "nanbeige_loop", "qwen3", "kanana2_o_text")
@@ -442,7 +468,10 @@ def _contexts(manifest: dict) -> set[str]:
                     yield exports.relative(value)
         elif isinstance(node, list):
             for item in node:
-                yield from files(item)
+                if isinstance(item, str) and item.endswith(("_ctx.onnx", ".bin")):
+                    yield exports.relative(item)
+                else:
+                    yield from files(item)
 
     return set(files(manifest))
 
@@ -461,7 +490,7 @@ class DeviceExport:
         elif (self.root / "text" / "manifest.json").is_file():
             self.prefix = "text/"
         else:
-            raise FileNotFoundError(f"no QNN text manifest in {self.root}")
+            raise FileNotFoundError(f"no QNN manifest in {self.root}")
         self.model = self.root / self.prefix
         name = self.prefix + "manifest.json"
         self.verify(name)
@@ -474,10 +503,10 @@ class DeviceExport:
                     arch = label
                     break
         if not isinstance(arch, str):
-            raise TypeError("manifest.json needs a text model architecture")
+            raise TypeError("manifest.json needs a model architecture")
         self.spec = DEFAULT_RUNNER if arch in STANDARD_ARCHES else RUNNERS.get(arch)
         if self.spec is None:
-            raise ValueError(f"QCS6490 has no text runner for {arch!r}")
+            raise ValueError(f"QCS6490 has no runner for {arch!r}")
         self.scripts = self.find_scripts(runner_dir)
         arch_version = manifest.get("htp_arch", manifest.get("qnn_htp_arch"))
         # LFM2.5-VL manifests identify the HTP target in their context names.
@@ -487,9 +516,10 @@ class DeviceExport:
             and str(manifest.get("lm_head_ctx", "")).endswith("_htpv68_ctx.onnx")
         ):
             arch_version = HTP_ARCH
-        ctx = manifest.get("ctx_len")
+        context_key = "max_target_positions" if arch == "whisper" else "ctx_len"
+        ctx = manifest.get(context_key)
         if arch_version != HTP_ARCH or type(ctx) is not int or ctx < 1:
-            raise ValueError("the QNN text manifest needs HTP v68 and a positive ctx_len")
+            raise ValueError(f"the QNN manifest needs HTP v68 and a positive {context_key}")
         self.ctx = min(ctx, self._prompt_limit(manifest, ctx))
         # Qwen-Drive's text CLI loads only the VLM backbone and its output head.
         graphs = (
@@ -503,13 +533,15 @@ class DeviceExport:
             layout = QnnLayout.parse(manifest)
             names.update(layout.artifacts())
         if not names:
-            raise ValueError("the QNN text manifest names no HTP contexts")
+            raise ValueError("the QNN manifest names no HTP contexts")
         # Some packs omit the binary filename for a standalone graph.
         for context in tuple(p for p in names if p.endswith(".onnx")):
             candidate = context.removesuffix(".onnx") + "_qnn.bin"
             if candidate in self.table or (self.model / candidate).is_file():
                 names.add(candidate)
         arrays = set(self.spec.arrays)
+        if manifest.get("quarot") and self.spec.model_class in IMAGE_REQUIRED:
+            arrays.add("rot_q.fp16.npy")
         if manifest.get("ple_dim", 0) and self.spec.model_class == "QnnHtpGemma4":
             arrays.update(("ple_embed.int8.npy", "ple_embed_scale.fp16.npy", "ple_proj.npz"))
         if arch != "qwen_drive":
@@ -538,17 +570,11 @@ class DeviceExport:
             self.budget = Budget(ram, weights, 0, 0)
 
     def _prompt_limit(self, manifest, ctx):
-        if self.spec.model_class in (
-            "QnnHtpFlung",
-            "Molmo3Qnn",
-            "LocateAnythingQnn",
-            "QnnHtpLfm2VL",
-            "QnnHtpMiniCPMV47",
-            "QnnHtpUnlimitedOCR2",
-        ):
+        model = self.spec.model_class
+        if model == "QnnHtpFlung" or (model in IMAGE_LIMITS and model != "QnnHtpQwen3VL"):
             past = manifest.get("past_len", ctx)
             if type(past) is not int or past < 1:
-                raise ValueError("the QNN text manifest needs a positive past_len")
+                raise ValueError("the QNN manifest needs a positive past_len")
             return past
         return ctx
 
@@ -625,6 +651,8 @@ class QnnSession:
         self.connection = None
         self.reply_pipe = None
         self.temp = None
+        self.media = None
+        self.media_pending = False
         self.finished_without_stop_id = False
 
     def device(self) -> tuple[str, str]:
@@ -688,6 +716,38 @@ class QnnSession:
             self.reusable = False
             raise RuntimeError(f"QCS6490 {command}: {error}") from error
 
+    @contextmanager
+    def media_input(self, kind: str, source: str | Path | bytes, max_new: int | None):
+        limits = IMAGE_LIMITS if kind == "image" else AUDIO_LIMITS
+        if (default := limits.get(self.export.spec.model_class)) is None:
+            raise ValueError(f"this QCS6490 export does not accept {kind} input")
+        staging = (
+            TemporaryDirectory(prefix=f"xylo-{kind}-")
+            if isinstance(source, bytes)
+            else nullcontext()
+        )
+        with staging as directory:
+            if isinstance(source, bytes):
+                if not source:
+                    raise ValueError(f"empty {kind} data")
+                path = Path(directory) / ("audio.wav" if kind == "audio" else "image")
+                path.write_bytes(source)
+            elif isinstance(source, (str, Path)):
+                path = Path(source).expanduser().resolve(strict=True)
+                if not path.is_file():
+                    raise ValueError(f"{kind} input must be a file")
+            else:
+                raise TypeError(f"{kind} input must be a file path or bytes")
+            limit = max_new or default
+            self.media = kind, str(path), limit
+            try:
+                yield limit
+            finally:
+                self.media = None
+                if self.media_pending:
+                    self.media_pending = False
+                    self._exchange("discard", "discarded")
+
     def prepare(self, messages: Messages) -> Prompt:
         system = None
         if (
@@ -698,15 +758,31 @@ class QnnSession:
             system = messages[0]["content"]
             messages = messages[1:]
         prompt = single_user(messages, "QCS6490")
-        if not prompt:
-            raise ValueError("QCS6490 needs a nonempty user prompt")
-        skip_special = self.export.spec.model_class != "QnnHtpUnlimitedOCR2"
+        model = self.export.spec.model_class
+        kind, path, limit = self.media or (None, None, None)
+        if kind is None:
+            if model in IMAGE_REQUIRED:
+                raise ValueError("this QCS6490 export needs an image")
+            if model in AUDIO_LIMITS:
+                raise ValueError("this QCS6490 export needs audio")
+            if not prompt:
+                raise ValueError("QCS6490 needs a nonempty user prompt")
+        if kind == "audio" and prompt:
+            raise ValueError("QCS6490 speech input takes an audio-only user message")
+        skip_special = model != "QnnHtpUnlimitedOCR2"
         self.text = TextStream(lambda ids: self.tokenizer.decode(ids, skip_special_tokens=skip_special))
-        reply = self._exchange("prepare", "prepared", prompt=prompt, system=system)
+        self.media_text = None
+        if kind == "audio":
+            reply = self._exchange("prepare_audio", "prepared", path=path, max_new=limit)
+            if reply.get("reusable") is False:
+                self.reusable = False
+        else:
+            reply = self._exchange("prepare", "prepared", prompt=prompt, system=system, image=path)
         ids, stops = reply.get("ids"), reply.get("stops")
         if not token_ids(ids) or not token_ids(stops) or not stops:
             self.reusable = False
             raise RuntimeError("invalid QCS6490 prompt or stop IDs")
+        self.media_pending = kind is not None
         return Prompt(ids, stops, self.export.ctx)
 
     def generate(
@@ -716,6 +792,7 @@ class QnnSession:
         max_new: int,
         emit: Callable[[int], None],
     ) -> list[int]:
+        self.media_pending = False
         reply = self._exchange("generate", "generated", max_new=max_new)
         ids, stopped = reply.get("ids"), reply.get("stopped")
         if (
@@ -728,6 +805,13 @@ class QnnSession:
             self.reusable = False
             raise RuntimeError("invalid QCS6490 generated IDs")
         self.finished_without_stop_id = stopped
+        if self.media is not None:
+            text = reply.get("text")
+            if text is not None and not isinstance(text, str):
+                self.reusable = False
+                raise RuntimeError("invalid QCS6490 reply text")
+            self.media_text = self.text.decode(ids) if text is None else text
+            return ids
         for token in ids:
             if token not in stops:
                 emit(token)
@@ -737,7 +821,7 @@ class QnnSession:
         return self.text.step(token)
 
     def flush_text(self) -> str:
-        return self.text.flush()
+        return self.text.flush() if self.media_text is None else self.media_text
 
     def close(self) -> None:
         try:
@@ -748,7 +832,12 @@ class QnnSession:
             if self.child is not None:
                 child, self.child = self.child, None
                 try:
-                    child.wait(timeout=5)
+                    timeout = (
+                        WORKER_TIMEOUT
+                        if self.export.spec.model_class == "QnnHtpWhisper"
+                        else 5
+                    )
+                    child.wait(timeout=timeout)
                 except TimeoutExpired:
                     try:
                         os.killpg(child.pid, signal.SIGKILL)
