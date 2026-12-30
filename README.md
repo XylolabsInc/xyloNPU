@@ -106,7 +106,7 @@ On the MLA100, DX-M1 and Mac, the server kept the model loaded between requests,
 
 ## Related
 
-[tinygrad-xyloNPU](https://github.com/XylolabsInc/tinygrad-xyloNPU) has a tinygrad 0.15.0 backend for DX-M1 (`DEVICE=DXM1`).
+[tinygrad-xyloNPU](https://github.com/XylolabsInc/tinygrad-xyloNPU) adds DX-M1, Tensix and QCS6490 DragonWing backends to tinygrad 0.15.0.
 
 ## License
 
