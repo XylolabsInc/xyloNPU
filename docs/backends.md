@@ -18,28 +18,28 @@ Suffix `-DEEPX`. With the `dxm1` [feature](#native-features), a downloaded expor
 
 Some exports also keep a few columns of the MLP output projection on the host (`outlier_k.txt`). If the prefill and decode graphs of a model do not fit on the card together, the runtime swaps them for each request.
 
-The dense decoder reads numeric dimensions from `pack/dims.txt`. Card mode rejects the resident decoder layout identified by `graphs/resident/resident.txt`. xyloNPU requests a 2,048-token context. Prompts use the export's chat template, with reasoning turned off where the template has that switch.
+The dense decoder reads numeric dimensions from `pack/dims.txt`. LFM3 packs need the runtime's separate LFM3 decoder, which xyloNPU does not use. Card mode rejects the resident decoder layout identified by `graphs/resident/resident.txt`. xyloNPU requests a 2,048-token context. Prompts use the export's chat template, with reasoning turned off where the template has that switch.
 
-With a downloaded export, `--mock` reads the dimensions, graph list and memory plan through dx-open-runtime and runs its token loop over scripted IDs.
+There is no simulator. With a downloaded export, `--mock` reads the dimensions, graph list and memory plan through dx-open-runtime and runs its token loop over scripted IDs.
 
 ## Mobilint ARIES
 
-Suffix `-Mobilint-ARIES`. With the `aries` [feature](#native-features), a downloaded `.mxqpack` runs on the first available ARIES device through the pack runner in [mblt-open-runtime](https://github.com/XylolabsInc/mblt-open-runtime).
+Suffix `-Mobilint-ARIES`. With the `aries` [feature](#native-features), a downloaded `.mxqpack` runs on the first available ARIES device through the pack runner in [mblt-open-runtime](https://github.com/XylolabsInc/mblt-open-runtime), with chat formatting as in `aries-rt pack-llm --chat`.
 
 | Runs on | Work |
 | --- | --- |
 | NPU | Attention, MLP and LM-head projections |
 | Host | Embeddings, norms, RoPE, attention over the KV cache, activations, quantizing inputs and outputs, token selection |
 
-`--sim` runs the pack on the runtime's CPU simulator. `--mock` uses the runtime's in-memory device. xyloNPU requests a 2,048-token context in both modes and on a card.
+`--sim` runs the pack on the runtime's CPU simulator. `--mock` uses the runtime's in-memory device, and the text it prints is filler. xyloNPU requests a 2,048-token context in both modes and on a card.
 
-The pack runner formats a single user turn with a supported chat template. It may use the model family's general template. A pack needs a usable chat template to generate a reply.
+The pack runner formats a single user turn with a supported chat template. It may use the model family's general template. A pack needs a usable chat template to generate a reply; packs without one, such as the Gemma 4 base models, are refused. Some models, such as Granite 4.2 and LFM3-1.7B, think before they answer; give them a larger `--max-new`.
 
 ## Tenstorrent Tensix
 
 Suffix `-Tenstorrent-Tensix`. xyloNPU starts a [tensix-runner](https://github.com/XylolabsInc/tensix-runner) worker and talks to it over [worker protocol 1](https://github.com/XylolabsInc/tensix-runner/blob/main/docs/worker-protocol.md). There is no mock.
 
-`-tt-model` bundles, including `-Strata-tt-model`, also resolve to this backend. `doctor` compares `bundle_config.json`, `tt_kernel_manifest.json` and `MANIFEST` with each other. The weights are a separate download.
+`-tt-model` bundles, including `-Strata-tt-model`, also resolve to this backend. `doctor` compares `bundle_config.json`, `tt_kernel_manifest.json` and `MANIFEST` with each other. The weights are a separate download, and no bundle has run on a card.
 
 `--tensix` takes the worker's settings as one quoted string; the [agent quickstart](agent-quickstart.md) has a full command. The weights directory, `--python`, `--stop` and `--budget` are required.
 
@@ -102,7 +102,7 @@ Packages compile on the first load. The cache lives under `~/Library/Caches/xylo
 
 ## Native features
 
-The `aries` and `dxm1` features are off by default. The workspace uses mblt-open-runtime v0.12.0 and dx-open-runtime v0.7.4. Build with stable Rust. The DX-M1 feature requires Rust 1.100 or newer.
+The `aries` and `dxm1` features are off by default. The workspace uses mblt-open-runtime v0.12.0 and dx-open-runtime v0.7.4. Build with stable Rust. The DX-M1 feature requires Rust 1.100 or newer. A build with the `aries` feature contains mblt-open-runtime and is under GPL-3.0; xyloNPU's own source stays Apache-2.0.
 
 To run an export on the ARIES CPU simulator, build with the `aries` feature.
 
