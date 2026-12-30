@@ -25,13 +25,13 @@ use std::os::unix::fs::FileTypeExt;
 use std::path::{Path, PathBuf};
 use xylo_npu_core::{Backend, Budget, Device, Error, Placement, Prompt, Result, Sink, Token};
 
-/// LPDDR5 bytes the DX-M1 firmware leaves for graphs and activations.
+/// Device budget used by dx-open-runtime's shared-weight planner.
 pub const DEVICE_BYTES: u64 = dx_pack::DEFAULT_DXM1_LPDDR5_BYTES;
 
-/// Host threads for attention, as on the published model cards. Results do not depend on it.
+/// Host thread cap from the published Qwen3-0.6B-DEEPX run command.
 const THREADS: usize = 6;
 
-/// The only node `dx-llm` opens.
+/// Device node offered by this backend.
 pub const NODE: &str = "/dev/dxrt0";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -197,8 +197,7 @@ impl Backend for DxM1Export {
         })
     }
 
-    /// `dx-rt`'s plan for the decode and head graphs: commands and weights, then the
-    /// activation arena and the reserved first page. Upstream KV stays on the host.
+    /// Device allocation for the decode and head graphs, as reported by `dx-rt`.
     fn memory_budget(&self, _repo: &str) -> Result<Budget> {
         let device = self.memory.device_bytes();
         Ok(Budget {
@@ -209,8 +208,7 @@ impl Backend for DxM1Export {
         })
     }
 
-    /// A loaded decoder stays loaded, so one session can serve several generations. The options
-    /// are those of the published model cards: `--prefill --fast-math --threads 6`.
+    /// Keep the decoder loaded for later requests.
     fn load_artifact(&mut self, _repo: &str) -> Result<()> {
         if self.mode == Mode::Mock || self.decoder.is_some() {
             return Ok(());
@@ -392,14 +390,12 @@ mod tests {
     use super::*;
 
     fn dims(dir: &Path) -> Dimensions {
-        // Qwen3-0.6B shape with a short RoPE table and two EOS IDs.
+        // Model layout for a one-layer fixture with two EOS IDs.
         let pack = dir.join("pack");
         std::fs::create_dir_all(&pack).unwrap();
-        std::fs::write(
-            pack.join("dims.txt"),
-            "28 1024 3072 16 8 128 151936 8192 256 1 1e-06 2 151645 151643\n",
-        )
-        .unwrap();
+        std::fs::write(pack.join("zoo.txt"), "0 0\n").unwrap();
+        std::fs::write(pack.join("dims.txt"), "1 8 16 2 1 4 16 16 64 0 1e-06 2 14 15\n")
+            .unwrap();
         Dimensions::load(&pack, 64).unwrap()
     }
 
@@ -422,10 +418,10 @@ mod tests {
                 &mut |_| ControlFlow::Continue(()),
             )
         };
-        let mut engine = Scripted::new(&d, &[11, 12, 151643]);
-        assert_eq!(run(&mut engine, &[1, 2, 3], 8).unwrap(), [11, 12, 151643]);
+        let mut engine = Scripted::new(&d, &[11, 12, 15]);
+        assert_eq!(run(&mut engine, &[1, 2, 3], 8).unwrap(), [11, 12, 15]);
         assert_eq!(engine.predictions(), 3);
-        let mut engine = Scripted::new(&d, &[11, 12, 151643]);
+        let mut engine = Scripted::new(&d, &[11, 12, 15]);
         assert_eq!(run(&mut engine, &[1], 2).unwrap(), [11, 12]);
         let mut engine = Scripted::new(&d, &[11]);
         let mut timing = Timing::default();
