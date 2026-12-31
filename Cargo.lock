@@ -149,6 +149,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "curve25519-dalek"
+version = "5.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c9d0676e79dd3ef3a892be92b0f85c903a7a26b8ddd51f6af3eee884bfcdb57"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.2",
+ "curve25519-dalek-derive",
+ "digest 0.11.3",
+ "fiat-crypto",
+ "rustc_version",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
+name = "curve25519-dalek-derive"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f46882e17999c6cc590af592290432be3bce0428cb0d5f8b6715e4dc7b383eb3"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -245,10 +272,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "ed25519"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "29fcf32e6c73d1079f83ab4d782de2d81620346a5f38c6237a86a22f8368980a"
+dependencies = [
+ "signature",
+]
+
+[[package]]
+name = "ed25519-dalek"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
+dependencies = [
+ "curve25519-dalek",
+ "ed25519",
+ "sha2 0.11.3",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
+
+[[package]]
+name = "errno"
+version = "0.3.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "fdeflate"
@@ -258,6 +317,12 @@ checksum = "1e6853b52649d4ac5c0bd02320cddc5ba956bdb407c4b75a2c6b75bf51500f8c"
 dependencies = [
  "simd-adler32",
 ]
+
+[[package]]
+name = "fiat-crypto"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
 name = "find-msvc-tools"
@@ -352,6 +417,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 
 [[package]]
+name = "linux-raw-sys"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
+
+[[package]]
 name = "lz4_flex"
 version = "0.14.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -398,7 +469,7 @@ dependencies = [
 [[package]]
 name = "npu40-ext"
 version = "0.14.0"
-source = "git+https://github.com/XylolabsInc/npu40-open-runtime?rev=744b5744a66fa724787dabb0fd8fa0d701048c77#744b5744a66fa724787dabb0fd8fa0d701048c77"
+source = "git+https://github.com/XylolabsInc/xylo-npu-runtime?rev=25e90e8088b87d8d58b0fb4afae7b1752ad0b6c4#25e90e8088b87d8d58b0fb4afae7b1752ad0b6c4"
 dependencies = [
  "crc32fast",
  "libc",
@@ -413,13 +484,14 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "thiserror",
+ "xyloq",
  "zstd",
 ]
 
 [[package]]
 name = "npu40-ioctl"
 version = "0.14.0"
-source = "git+https://github.com/XylolabsInc/npu40-open-runtime?rev=744b5744a66fa724787dabb0fd8fa0d701048c77#744b5744a66fa724787dabb0fd8fa0d701048c77"
+source = "git+https://github.com/XylolabsInc/xylo-npu-runtime?rev=25e90e8088b87d8d58b0fb4afae7b1752ad0b6c4#25e90e8088b87d8d58b0fb4afae7b1752ad0b6c4"
 dependencies = [
  "libc",
  "serde",
@@ -429,7 +501,7 @@ dependencies = [
 [[package]]
 name = "npu40-n40"
 version = "0.14.0"
-source = "git+https://github.com/XylolabsInc/npu40-open-runtime?rev=744b5744a66fa724787dabb0fd8fa0d701048c77#744b5744a66fa724787dabb0fd8fa0d701048c77"
+source = "git+https://github.com/XylolabsInc/xylo-npu-runtime?rev=25e90e8088b87d8d58b0fb4afae7b1752ad0b6c4#25e90e8088b87d8d58b0fb4afae7b1752ad0b6c4"
 dependencies = [
  "memmap2",
  "serde",
@@ -441,7 +513,7 @@ dependencies = [
 [[package]]
 name = "npu40-prof"
 version = "0.14.0"
-source = "git+https://github.com/XylolabsInc/npu40-open-runtime?rev=744b5744a66fa724787dabb0fd8fa0d701048c77#744b5744a66fa724787dabb0fd8fa0d701048c77"
+source = "git+https://github.com/XylolabsInc/xylo-npu-runtime?rev=25e90e8088b87d8d58b0fb4afae7b1752ad0b6c4#25e90e8088b87d8d58b0fb4afae7b1752ad0b6c4"
 dependencies = [
  "npu40-ioctl",
  "npu40-n40",
@@ -453,7 +525,7 @@ dependencies = [
 [[package]]
 name = "npu40-rt"
 version = "0.14.0"
-source = "git+https://github.com/XylolabsInc/npu40-open-runtime?rev=744b5744a66fa724787dabb0fd8fa0d701048c77#744b5744a66fa724787dabb0fd8fa0d701048c77"
+source = "git+https://github.com/XylolabsInc/xylo-npu-runtime?rev=25e90e8088b87d8d58b0fb4afae7b1752ad0b6c4#25e90e8088b87d8d58b0fb4afae7b1752ad0b6c4"
 dependencies = [
  "memmap2",
  "npu40-ioctl",
@@ -636,6 +708,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustc_version"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cfcb3a22ef46e85b45de6ee7e79d063319ebb6594faafcf1c225ea92ab6e9b92"
+dependencies = [
+ "semver",
+]
+
+[[package]]
+name = "rustix"
+version = "1.1.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51"
+dependencies = [
+ "bitflags",
+ "errno",
+ "libc",
+ "linux-raw-sys",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
 name = "ruzstd"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -643,6 +737,12 @@ checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
 dependencies = [
  "twox-hash",
 ]
+
+[[package]]
+name = "semver"
+version = "1.0.28"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 
 [[package]]
 name = "serde"
@@ -716,6 +816,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
+name = "signature"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5"
+
+[[package]]
 name = "simd-adler32"
 version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -726,6 +832,12 @@ name = "smallvec"
 version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
+
+[[package]]
+name = "subtle"
+version = "2.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "syn"
@@ -809,6 +921,36 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
+name = "windows-link"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
+
+[[package]]
+name = "windows-link"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
+
+[[package]]
+name = "windows-sys"
+version = "0.61.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
+dependencies = [
+ "windows-link 0.2.1",
+]
+
+[[package]]
+name = "windows-sys"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c"
+dependencies = [
+ "windows-link 0.101.0",
+]
+
+[[package]]
 name = "xylo-npu-ane"
 version = "0.6.0"
 dependencies = [
@@ -858,6 +1000,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "xyloq"
+version = "0.1.0"
+source = "git+https://github.com/XylolabsInc/xylo-npu-runtime?rev=25e90e8088b87d8d58b0fb4afae7b1752ad0b6c4#25e90e8088b87d8d58b0fb4afae7b1752ad0b6c4"
+dependencies = [
+ "ed25519-dalek",
+ "rustix",
+ "serde_json",
+ "sha2 0.11.3",
+]
+
+[[package]]
 name = "zerocopy"
 version = "0.8.66"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -876,6 +1029,12 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "zeroize"
+version = "1.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
 
 [[package]]
 name = "zlib-rs"
