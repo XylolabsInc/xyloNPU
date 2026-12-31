@@ -58,7 +58,7 @@ xylo-npu run fixture/tiny-DEEPX "Hello" --mock
 mock dx-m1
 ```
 
-With a PCIe NPU card and its [driver](https://github.com/XylolabsInc/npu40-open-driver), rebuild with the `npu40` feature, download a model and run it; without a card, add `--sim` to use the CPU simulator. For a DX-M1, build with `--features dxm1`, install its [driver](https://github.com/XylolabsInc/dx-open-driver) and use `Xylolabs/Qwen3-0.6B-DEEPX`. Both backends need Rust 1.100 or newer. A build with the `npu40` feature contains xylo-npu-runtime, which is under Apache-2.0 (xylo-npu-runtime); xyloNPU's own source stays Apache-2.0.
+With a PCIe NPU card and its [driver](https://github.com/XylolabsInc/npu40-open-driver), rebuild with the `npu40` feature, download a model and run it; without a card, add `--sim` to use the CPU simulator. For a DX-M1, build with `--features dxm1`, install its [driver](https://github.com/XylolabsInc/dx-open-driver) and use `Xylolabs/Qwen3-0.6B-DEEPX`. Both backends need Rust 1.100 or newer. A build with the `npu40` feature contains xylo-npu-runtime, which is under Apache-2.0; xyloNPU's own source stays Apache-2.0.
 
 ```sh
 MATURIN_PEP517_ARGS="--features npu40" uv pip install --reinstall-package xylo-npu '.[exports]'
