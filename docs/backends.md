@@ -11,7 +11,7 @@ Without a downloaded export, `--mock` gives a fixed reply for DX-M1, NPU40, QCS6
 
 ## DEEPX DX-M1
 
-Suffix `-DEEPX`. With the `dxm1` [feature](#native-features), a downloaded export runs on `/dev/dxrt0` through the dense decoder in [dx-open-runtime](https://github.com/XylolabsInc/dx-open-runtime). xyloNPU uses batched prefill graphs from `prefill*/` or `graphs/` when available. It uses fast math and caps host threads at six, as in the [Qwen3-0.6B-DEEPX example](https://huggingface.co/Xylolabs/Qwen3-0.6B-DEEPX).
+Suffix `-DEEPX`. With the `dxm1` [feature](#native-features), a downloaded export runs on `/dev/dxrt0` through the dense decoder in [dx-open-runtime](https://github.com/XylolabsInc/xylo-npu-runtime). xyloNPU uses batched prefill graphs from `prefill*/` or `graphs/` when available. It uses fast math and caps host threads at six, as in the [Qwen3-0.6B-DEEPX example](https://huggingface.co/Xylolabs/Qwen3-0.6B-DEEPX).
 
 | Runs on | Work |
 | --- | --- |
@@ -26,7 +26,7 @@ There is no simulator. With a downloaded export, `--mock` reads the dimensions, 
 
 ## NPU40
 
-Suffix `-NPU40`. With the `npu40` [feature](#native-features), a downloaded `.n40pack` runs on the first available PCIe NPU card through the pack runner in [npu40-open-runtime](https://github.com/XylolabsInc/npu40-open-runtime), with chat formatting as in `npu40-rt pack-llm --chat`.
+Suffix `-NPU40`. With the `npu40` [feature](#native-features), a downloaded `.n40pack` runs on the first available PCIe NPU card through the pack runner in [npu40-open-runtime](https://github.com/XylolabsInc/xylo-npu-runtime), with chat formatting as in `npu40-rt pack-llm --chat`.
 
 | Runs on | Work |
 | --- | --- |

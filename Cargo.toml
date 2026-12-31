@@ -19,9 +19,9 @@ xylo-npu-core = { path = "core" }
 npu40-ext = { git = "https://github.com/XylolabsInc/xylo-npu-runtime", rev = "25e90e8088b87d8d58b0fb4afae7b1752ad0b6c4" }
 npu40-rt = { git = "https://github.com/XylolabsInc/xylo-npu-runtime", rev = "25e90e8088b87d8d58b0fb4afae7b1752ad0b6c4" }
 npu40-n40 = { git = "https://github.com/XylolabsInc/xylo-npu-runtime", rev = "25e90e8088b87d8d58b0fb4afae7b1752ad0b6c4" }
-dx-llm = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.7.4" }
-dx-pack = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.7.4" }
-dx-rt = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.7.4" }
+dx-llm = { git = "https://github.com/XylolabsInc/xylo-npu-runtime", tag = "v0.7.4" }
+dx-pack = { git = "https://github.com/XylolabsInc/xylo-npu-runtime", tag = "v0.7.4" }
+dx-rt = { git = "https://github.com/XylolabsInc/xylo-npu-runtime", tag = "v0.7.4" }
 
 [profile.release]
 lto = "thin"
