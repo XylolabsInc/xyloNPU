@@ -283,8 +283,8 @@ def diagnostic(error: Exception) -> dict:
         )
         if "tensix" in message:
             hint = "Supply --tensix with a reserved worker, or use resolve --catalog to check the ID."
-        elif "aries" in message or "dx-m1" in message:
-            hint = "A card needs its driver, a build with the aries or dxm1 feature, and the export (xylo-npu fetch REPO). Use --mock for a fixture. Only ARIES supports --sim here."
+        elif "npu40" in message or "dx-m1" in message:
+            hint = "A card needs its driver, a build with the npu40 or dxm1 feature, and the export (xylo-npu fetch REPO). Use --mock for a fixture. Only NPU40 supports --sim here."
     elif isinstance(error, OSError):
         code, hint = "io_error", "Check file permissions and the loopback port."
     elif isinstance(error, RuntimeError):

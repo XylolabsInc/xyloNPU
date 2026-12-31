@@ -1,28 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
-//! Runs a published pack through the core scheduler on CpuSim. Set `XYLO_NPU_ARIES_PACK`
-//! to the `.mxqpack` file; the test is skipped otherwise.
+//! Runs a published pack through the core scheduler on CpuSim. Set `XYLO_NPU_NPU40_PACK`
+//! to the `.n40pack` file; the test is skipped otherwise.
 
-use xylo_npu_aries::{AriesPack, Mode};
 use xylo_npu_core::{Backend, Catalog, Device, Error, Finish, Mode as Request, Prompt, generate};
+use xylo_npu_npu40::{Mode, Npu40Pack};
 
 #[test]
 fn published_pack_generates_on_cpu_sim() {
-    let Some(path) = std::env::var_os("XYLO_NPU_ARIES_PACK") else {
-        eprintln!("skipped: XYLO_NPU_ARIES_PACK is unset");
+    let Some(path) = std::env::var_os("XYLO_NPU_NPU40_PACK") else {
+        eprintln!("skipped: XYLO_NPU_NPU40_PACK is unset");
         return;
     };
-    let repo = "Xylolabs/pack-Mobilint-ARIES";
-    let mut pack = AriesPack::open(path.as_ref(), Mode::CpuSim, 256).unwrap();
+    let repo = "Xylolabs/pack-NPU40";
+    let mut pack = Npu40Pack::open(path.as_ref(), Mode::CpuSim, 256).unwrap();
     assert!(pack.memory_budget(repo).unwrap().fits());
     let device = Device {
-        backend: "aries".into(),
+        backend: "npu40".into(),
         id: "cpu-sim:0".into(),
     };
     let route = Catalog::default().resolve(repo, &[device]).unwrap();
     let mut ids = Vec::new();
-    let prepare = |p: &AriesPack| {
+    let prepare = |p: &Npu40Pack| {
         Ok(Prompt {
             tokens: p.encode_chat("What is 2+2?")?,
             stops: p.eos()?,

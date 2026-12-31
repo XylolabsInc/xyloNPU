@@ -14,7 +14,7 @@ from xylo_npu import cli, exports
 from xylo_npu.api import Files
 from xylo_npu.plugins import dxm1
 
-ARIES_REPO = "org/m-Mobilint-ARIES"
+NPU40_REPO = "org/m-NPU40"
 DEEPX_REPO = "org/m-DEEPX"
 MANIFEST_FILES = Files(("MANIFEST", "MANIFEST.json"))
 SHA = "0" * 64
@@ -71,19 +71,19 @@ class FetchTests(unittest.TestCase):
             cli._execute(cli._parser().parse_args(argv))
         return out.getvalue(), snapshot
 
-    def test_aries_defaults_to_first_top_level_pack(self):
+    def test_npu40_defaults_to_first_top_level_pack(self):
         _, snapshot = self.run_fetch(
-            ["fetch", ARIES_REPO],
-            manifest=("sub/first.mxqpack", "b.mxqpack", "a.mxqpack"),
+            ["fetch", NPU40_REPO],
+            manifest=("sub/first.n40pack", "b.n40pack", "a.n40pack"),
             snapshot_name="rev123",
         )
         self.assertEqual(
             self.calls,
             [
-                FetchCall(ARIES_REPO, MANIFEST_FILES, None, None),
+                FetchCall(NPU40_REPO, MANIFEST_FILES, None, None),
                 FetchCall(
-                    ARIES_REPO,
-                    Files(("MANIFEST", "MANIFEST.json", "b.mxqpack")),
+                    NPU40_REPO,
+                    Files(("MANIFEST", "MANIFEST.json", "b.n40pack")),
                     snapshot.name,
                     None,
                 ),
@@ -91,10 +91,10 @@ class FetchTests(unittest.TestCase):
         )
 
     def test_revision_uses_snapshot_unless_local_dir_is_set(self):
-        manifest = ("pack.mxqpack",)
+        manifest = ("pack.n40pack",)
         for rev in (None, "main"):
             with self.subTest(local_dir=False, revision=rev):
-                argv = ["fetch", ARIES_REPO]
+                argv = ["fetch", NPU40_REPO]
                 if rev is not None:
                     argv += ["--revision", rev]
                 self.run_fetch(argv, manifest=manifest, snapshot_name="abc1234")
@@ -104,7 +104,7 @@ class FetchTests(unittest.TestCase):
         target = self.root / "local-export"
         for rev in (None, "v2"):
             with self.subTest(local_dir=True, revision=rev):
-                argv = ["fetch", ARIES_REPO, "--local-dir", str(target)]
+                argv = ["fetch", NPU40_REPO, "--local-dir", str(target)]
                 if rev is not None:
                     argv += ["--revision", rev]
                 self.run_fetch(argv, manifest=manifest, snapshot_name="abc1234")
@@ -115,43 +115,43 @@ class FetchTests(unittest.TestCase):
         self.run_fetch(
             [
                 "fetch",
-                ARIES_REPO,
+                NPU40_REPO,
                 "--file",
-                "w8a8/alt.mxqpack",
+                "w8a8/alt.n40pack",
                 "--file",
-                "extra.mxqpack",
+                "extra.n40pack",
             ],
-            manifest=("default.mxqpack", "w8a8/alt.mxqpack", "extra.mxqpack"),
+            manifest=("default.n40pack", "w8a8/alt.n40pack", "extra.n40pack"),
         )
-        self.assertEqual(self.calls[-1].repo, ARIES_REPO)
+        self.assertEqual(self.calls[-1].repo, NPU40_REPO)
         self.assertEqual(
             self.calls[-1].files,
-            Files(("MANIFEST", "MANIFEST.json", "w8a8/alt.mxqpack", "extra.mxqpack")),
+            Files(("MANIFEST", "MANIFEST.json", "w8a8/alt.n40pack", "extra.n40pack")),
         )
         for call in self.calls:
-            self.assertNotIn("default.mxqpack", call.files.allow)
+            self.assertNotIn("default.n40pack", call.files.allow)
 
     def test_include_makes_one_call_with_given_patterns(self):
         self.run_fetch(
             [
                 "fetch",
-                ARIES_REPO,
+                NPU40_REPO,
                 "--include",
                 "MANIFEST",
                 "--include",
-                "w8a8/*.mxqpack",
+                "w8a8/*.n40pack",
             ],
-            manifest=("default.mxqpack",),
+            manifest=("default.n40pack",),
         )
         self.assertEqual(
             self.calls,
-            [FetchCall(ARIES_REPO, Files(("MANIFEST", "w8a8/*.mxqpack")), None, None)],
+            [FetchCall(NPU40_REPO, Files(("MANIFEST", "w8a8/*.n40pack")), None, None)],
         )
 
     def test_include_with_file_raises_value_error(self):
         with self.assertRaises(ValueError):
             self.run_fetch(
-                ["fetch", ARIES_REPO, "--include", "*.mxqpack", "--file", "a.mxqpack"]
+                ["fetch", NPU40_REPO, "--include", "*.n40pack", "--file", "a.n40pack"]
             )
         self.assertEqual(self.calls, [])
 
@@ -166,14 +166,14 @@ class FetchTests(unittest.TestCase):
             <= set(self.calls[0].files.allow)
         )
 
-    def test_aries_without_top_level_pack_stops_after_manifest(self):
-        for manifest in (("sub/only.mxqpack",), ("README.md",), ()):
+    def test_npu40_without_top_level_pack_stops_after_manifest(self):
+        for manifest in (("sub/only.n40pack",), ("README.md",), ()):
             with self.subTest(manifest=manifest):
                 with self.assertRaises(ValueError):
-                    self.run_fetch(["fetch", ARIES_REPO], manifest=manifest)
+                    self.run_fetch(["fetch", NPU40_REPO], manifest=manifest)
                 self.assertEqual(
                     self.calls,
-                    [FetchCall(ARIES_REPO, MANIFEST_FILES, None, None)],
+                    [FetchCall(NPU40_REPO, MANIFEST_FILES, None, None)],
                 )
 
     def test_prints_path_or_json_object(self):

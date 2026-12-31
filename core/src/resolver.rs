@@ -25,7 +25,7 @@ impl Default for Catalog {
             // Strata bundles share the terminal -tt-model suffix.
             ("-tt-model".into(), "tensix".into()),
             ("-DEEPX".into(), "dx-m1".into()),
-            ("-Mobilint-ARIES".into(), "aries".into()),
+            ("-NPU40".into(), "npu40".into()),
             ("-CoreML".into(), "ane".into()),
             ("-QC".into(), "qcs6490".into()),
         ]))
@@ -118,7 +118,7 @@ mod tests {
         for (repo, backend) in [
             ("org/m-Tenstorrent-Tensix", "tensix"),
             ("org/m-DEEPX", "dx-m1"),
-            ("org/m-Mobilint-ARIES", "aries"),
+            ("org/m-NPU40", "npu40"),
             ("org/m-CoreML", "ane"),
             ("org/m-QC", "qcs6490"),
         ] {
@@ -156,7 +156,7 @@ mod tests {
         let mut catalog = Catalog::default();
         catalog.register("-Custom", "extra").unwrap();
         assert_eq!(catalog.backend("org/m-Custom").unwrap(), "extra");
-        for invalid in ["-QC", "-New-QC", "-ARIES", "-Custom", "", "prefix"] {
+        for invalid in ["-QC", "-New-QC", "-NPU40", "-Custom", "", "prefix"] {
             assert!(catalog.register(invalid, "extra").is_err());
         }
     }

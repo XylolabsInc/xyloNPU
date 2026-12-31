@@ -13,7 +13,7 @@ from importlib.metadata import version
 
 from . import Runtime
 
-MOCK_MODELS = ("fixture/tiny-DEEPX", "fixture/tiny-Mobilint-ARIES")
+MOCK_MODELS = ("fixture/tiny-DEEPX", "fixture/tiny-NPU40")
 FIELDS = {
     "messages",
     "model",

@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
 [workspace]
-members = ["core", "bindings", "backends/ane", "backends/aries", "backends/dxm1"]
+members = ["core", "bindings", "backends/ane", "backends/npu40", "backends/dxm1"]
 # A plain workspace build targets the scheduler.
 default-members = ["core"]
 resolver = "3"
@@ -16,9 +16,9 @@ publish = false
 # Pinned public runtimes. Update the tag and Cargo.lock together.
 [workspace.dependencies]
 xylo-npu-core = { path = "core" }
-aries-ext = { git = "https://github.com/XylolabsInc/mblt-open-runtime", tag = "v0.12.0" }
-aries-rt = { git = "https://github.com/XylolabsInc/mblt-open-runtime", tag = "v0.12.0" }
-aries-mxq = { git = "https://github.com/XylolabsInc/mblt-open-runtime", tag = "v0.12.0" }
+npu40-ext = { git = "https://github.com/XylolabsInc/npu40-open-runtime", rev = "744b5744a66fa724787dabb0fd8fa0d701048c77" }
+npu40-rt = { git = "https://github.com/XylolabsInc/npu40-open-runtime", rev = "744b5744a66fa724787dabb0fd8fa0d701048c77" }
+npu40-n40 = { git = "https://github.com/XylolabsInc/npu40-open-runtime", rev = "744b5744a66fa724787dabb0fd8fa0d701048c77" }
 dx-llm = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.7.4" }
 dx-pack = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.7.4" }
 dx-rt = { git = "https://github.com/XylolabsInc/dx-open-runtime", tag = "v0.7.4" }

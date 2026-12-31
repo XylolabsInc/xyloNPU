@@ -38,7 +38,7 @@ uname -sm                # Linux x86_64
 git --version            # any git
 uv --version             # uv 0.9.8 in the last run
 uv python find 3.14      # a CPython 3.14 path (requires-python >=3.14); uv venv downloads one if missing
-rustc --version          # rustc 1.85 or newer; 1.100 or newer with --features aries,dxm1
+rustc --version          # rustc 1.85 or newer; 1.100 or newer with --features npu40,dxm1
 grep -c -m1 avx2 /proc/cpuinfo   # 1: Linux x86_64 builds target x86-64-v3 (AVX2 and FMA)
 cc --version             # any C compiler and linker for Cargo
 df -Pk "${TMPDIR:-/tmp}" | awk 'NR==2 {print ($4 >= 1048576) ? "disk-ok" : "need 1 GiB"}'   # disk-ok
@@ -63,8 +63,8 @@ xylo-npu run fixture/tiny-DEEPX "Hello" --mock     # mock dx-m1
 Each of these exits 0 and prints one JSON object:
 
 ```sh
-xylo-npu doctor --mock --json                                            # devices ["mock:0"] for aries, dx-m1, qcs6490; [] for tensix
-xylo-npu resolve fixture/tiny-Mobilint-ARIES --mock --json               # "backend": "aries", ... "device": "mock:0"
+xylo-npu doctor --mock --json                                            # devices ["mock:0"] for npu40, dx-m1, qcs6490; [] for tensix
+xylo-npu resolve fixture/tiny-NPU40 --mock --json                        # "backend": "npu40", ... "device": "mock:0"
 xylo-npu run fixture/tiny-QC "Hello" --mock --json                       # {"text": "mock qcs6490", "backend": "qcs6490", "finish_reason": "stop", "prompt_tokens": 25, "completion_tokens": 13, "placement": "mock", "token_ids": [...]}
 xylo-npu resolve Xylolabs/hydra-1-flash-Strata-tt-model --catalog --json # {"repo": "Xylolabs/hydra-1-flash-Strata-tt-model", "backend": "tensix"}
 ```
@@ -76,7 +76,7 @@ xylo-npu serve --mock --port 8000 --json > "$work/serve.log" 2>&1 & server=$!
 until grep -q '"url"' "$work/serve.log" || ! kill -0 $server; do sleep 0.2; done
 head -1 "$work/serve.log"    # {"url": "http://127.0.0.1:8000/v1", "mode": "mock"}
 curl -s http://127.0.0.1:8000/v1/models | python -c 'import json,sys; print([m["id"] for m in json.load(sys.stdin)["data"]])'
-# ['fixture/tiny-DEEPX', 'fixture/tiny-Mobilint-ARIES']
+# ['fixture/tiny-DEEPX', 'fixture/tiny-NPU40']
 kill $server
 ```
 
@@ -101,7 +101,7 @@ xylo-npu run org/Qwen3-4B-Tenstorrent-Tensix "Hello" --tensix \
 
 Common failures:
 
-- `no available dx-m1 device for fixture/tiny-DEEPX`: add `--mock`. A card needs its driver, a build with the `aries` or `dxm1` feature, and the export from `xylo-npu fetch`. `--sim` works for ARIES only ([setup](backends.md#native-features)).
+- `no available dx-m1 device for fixture/tiny-DEEPX`: add `--mock`. A card needs its driver, a build with the `npu40` or `dxm1` feature, and the export from `xylo-npu fetch`. `--sim` works for NPU40 only ([setup](backends.md#native-features)).
 - `specify a --model with an available device or use --mock`: give `serve` either `--mock` or `--model namespace/model-SUFFIX`.
 - `fetching needs the huggingface_hub package`: `uv pip install '.[exports]'`.
 - `unrecognized export suffix for foo/bar-XYZ`: suffixes are case-sensitive; `xylo-npu doctor --mock --json` lists them.

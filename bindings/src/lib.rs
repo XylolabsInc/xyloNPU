@@ -28,7 +28,7 @@ fn to_python(error: Error) -> PyErr {
 }
 
 /// Run a native session's own token loop with a Python callback.
-#[cfg(any(feature = "aries", feature = "dxm1"))]
+#[cfg(any(feature = "npu40", feature = "dxm1"))]
 fn stream(
     backend: &mut impl Backend,
     prompt: &Prompt,
@@ -39,7 +39,7 @@ fn stream(
 }
 
 #[cfg(any(
-    feature = "aries",
+    feature = "npu40",
     feature = "dxm1",
     all(feature = "ane", target_os = "macos")
 ))]
@@ -299,8 +299,8 @@ impl Catalog {
 
 #[cfg(all(feature = "ane", target_os = "macos"))]
 mod ane;
-#[cfg(feature = "aries")]
-mod aries;
+#[cfg(feature = "npu40")]
+mod npu40;
 #[cfg(feature = "dxm1")]
 mod dxm1;
 
@@ -308,8 +308,8 @@ mod dxm1;
 const FEATURES: &[&str] = &[
     #[cfg(all(feature = "ane", target_os = "macos"))]
     "ane",
-    #[cfg(feature = "aries")]
-    "aries",
+    #[cfg(feature = "npu40")]
+    "npu40",
     #[cfg(feature = "dxm1")]
     "dx-m1",
 ];
@@ -322,8 +322,8 @@ fn _core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("FEATURES", FEATURES.to_vec())?;
     #[cfg(all(feature = "ane", target_os = "macos"))]
     ane::register(module)?;
-    #[cfg(feature = "aries")]
-    module.add_class::<aries::AriesPack>()?;
+    #[cfg(feature = "npu40")]
+    module.add_class::<npu40::Npu40Pack>()?;
     #[cfg(feature = "dxm1")]
     module.add_class::<dxm1::DxM1Export>()?;
     Ok(())

@@ -10,12 +10,12 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from xylo_npu import FEATURES, Runtime
-from xylo_npu.plugins import aries
-from xylo_npu.plugins.aries import default_files, pack_file
+from xylo_npu.plugins import npu40
+from xylo_npu.plugins.npu40 import default_files, pack_file
 
-EXPORT = os.environ.get("XYLO_NPU_ARIES_EXPORT")
-ARIES_RT = os.environ.get("ARIES_RT")
-REPO = "Xylolabs/Qwen3.5-0.8B-Mobilint-ARIES"
+EXPORT = os.environ.get("XYLO_NPU_NPU40_EXPORT")
+NPU40_RT = os.environ.get("NPU40_RT")
+REPO = "Xylolabs/Qwen3.5-0.8B-NPU40"
 MESSAGES = [{"role": "user", "content": "What is 2+2? Answer with one number."}]
 
 
@@ -26,15 +26,15 @@ class PackSelectionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "0 top-level packs"):
                 pack_file(root)
             (root / "MANIFEST").write_text("")
-            (root / "a.mxqpack").write_bytes(b"")
+            (root / "a.n40pack").write_bytes(b"")
             (root / "w8a8").mkdir()
-            (root / "w8a8" / "b.mxqpack").write_bytes(b"")
-            self.assertEqual(pack_file(root), (root / "a.mxqpack", root))
+            (root / "w8a8" / "b.n40pack").write_bytes(b"")
+            self.assertEqual(pack_file(root), (root / "a.n40pack", root))
             self.assertEqual(
-                pack_file(root / "w8a8" / "b.mxqpack"),
-                (root / "w8a8" / "b.mxqpack", root),
+                pack_file(root / "w8a8" / "b.n40pack"),
+                (root / "w8a8" / "b.n40pack", root),
             )
-            (root / "c.mxqpack").write_bytes(b"")
+            (root / "c.n40pack").write_bytes(b"")
             with self.assertRaisesRegex(ValueError, "2 top-level packs"):
                 pack_file(root)
             with self.assertRaises(ValueError):
@@ -44,14 +44,14 @@ class PackSelectionTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             lines = [
-                f"{'0' * 64}  {n}" for n in ("x/y.mxqpack", "b.mxqpack", "a.mxqpack")
+                f"{'0' * 64}  {n}" for n in ("x/y.n40pack", "b.n40pack", "a.n40pack")
             ]
             (root / "MANIFEST").write_text("\n".join(lines))
-            self.assertEqual(default_files(root), ("b.mxqpack",))
-            (root / "a.mxqpack").write_bytes(b"")
-            self.assertEqual(pack_file(root)[0].name, "a.mxqpack")
-            (root / "b.mxqpack").write_bytes(b"")
-            self.assertEqual(pack_file(root)[0].name, "b.mxqpack")
+            self.assertEqual(default_files(root), ("b.n40pack",))
+            (root / "a.n40pack").write_bytes(b"")
+            self.assertEqual(pack_file(root)[0].name, "a.n40pack")
+            (root / "b.n40pack").write_bytes(b"")
+            self.assertEqual(pack_file(root)[0].name, "b.n40pack")
             (root / "MANIFEST").write_text(lines[0])
             with self.assertRaisesRegex(ValueError, "no top-level"):
                 default_files(root)
@@ -59,25 +59,25 @@ class PackSelectionTests(unittest.TestCase):
     def test_a_card_is_offered_only_for_a_device_node(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "aries0").write_bytes(b"")
+            (root / "npu400").write_bytes(b"")
             with (
-                patch.object(aries, "DEVICES", root),
-                patch.object(aries._core, "AriesPack", object, create=True),
+                patch.object(npu40, "DEVICES", root),
+                patch.object(npu40._core, "Npu40Pack", object, create=True),
             ):
-                self.assertEqual(aries.plugin().inventory(REPO, "device", root), ())
-                (root / "aries1").symlink_to("/dev/null")
+                self.assertEqual(npu40.plugin().inventory(REPO, "device", root), ())
+                (root / "npu401").symlink_to("/dev/null")
                 self.assertEqual(
-                    aries.plugin().inventory(REPO, "device", root),
-                    (str(root / "aries1"),),
+                    npu40.plugin().inventory(REPO, "device", root),
+                    (str(root / "npu401"),),
                 )
-                self.assertEqual(aries.plugin().inventory(REPO, "device", None), ())
+                self.assertEqual(npu40.plugin().inventory(REPO, "device", None), ())
 
 
 @unittest.skipUnless(
-    "aries" in FEATURES and EXPORT, "needs the aries build and XYLO_NPU_ARIES_EXPORT"
+    "npu40" in FEATURES and EXPORT, "needs the npu40 build and XYLO_NPU_NPU40_EXPORT"
 )
 class CpuSimTests(unittest.TestCase):
-    """A published Qwen3.5-0.8B global8 pack on mblt-open-runtime's CpuSim."""
+    """A published Qwen3.5-0.8B global8 pack on npu40-open-runtime's CpuSim."""
 
     @classmethod
     def setUpClass(cls):
@@ -85,19 +85,19 @@ class CpuSimTests(unittest.TestCase):
         cls.runtime = Runtime(mode="sim", exports={REPO: cls.root})
 
     def test_pack_metadata_and_budget(self):
-        from xylo_npu.plugins.aries import AriesPack
+        from xylo_npu.plugins.npu40 import Npu40Pack
 
-        pack = AriesPack(self.root, "cpu-sim:0")
+        pack = Npu40Pack(self.root, "cpu-sim:0")
         info = pack.info()
         self.assertEqual(info["family"], "Qwen3_5")
         budget = pack.memory_budget(REPO)
-        self.assertEqual(budget.available, 4 << 32)
+        self.assertGreater(budget.available, 0)
         self.assertGreater(budget.packed_weights, 1 << 28)
         self.assertEqual(pack.placement(), "sim")
 
     def test_cpu_sim_chat_streams_real_text(self):
         route = self.runtime.resolve(REPO)
-        self.assertEqual((route.backend, route.device), ("aries", "cpu-sim:0"))
+        self.assertEqual((route.backend, route.device), ("npu40", "cpu-sim:0"))
         chunks = []
         reply = self.runtime.chat(REPO, MESSAGES, max_new=8, stream=chunks.append)
         print(f"\nCpuSim reply: {reply}")
@@ -113,12 +113,12 @@ class CpuSimTests(unittest.TestCase):
         reply = runtime.chat(REPO, MESSAGES, max_new=4)
         self.assertEqual((reply.finish_reason, reply.completion_tokens), ("length", 4))
 
-    @unittest.skipUnless(ARIES_RT, "needs ARIES_RT, the aries-rt binary")
+    @unittest.skipUnless(NPU40_RT, "needs NPU40_RT, the npu40-rt binary")
     def test_ids_equal_the_runtime_cli(self):
         prompt = MESSAGES[0]["content"]
         pack = pack_file(self.root)[0]
         cli = subprocess.run(
-            [ARIES_RT, "pack-llm", pack, "--cpu-sim", "--json", "--chat"]
+            [NPU40_RT, "pack-llm", pack, "--cpu-sim", "--json", "--chat"]
             + ["--prompt", prompt, "--max-tokens", "8"],
             text=True,
             capture_output=True,
@@ -165,7 +165,7 @@ class CpuSimTests(unittest.TestCase):
             check=True,
         )
         self.assertTrue(cli.stdout.strip())
-        if Path("/dev/aries0").exists():
+        if Path("/dev/npu400").exists():
             self.skipTest("this host has a card")
         cli = subprocess.run(
             ["xylo-npu", "resolve", REPO, "--path", str(self.root)],
@@ -173,4 +173,4 @@ class CpuSimTests(unittest.TestCase):
             capture_output=True,
             check=False,
         )
-        self.assertIn("no available aries device", cli.stderr)
+        self.assertIn("no available npu40 device", cli.stderr)

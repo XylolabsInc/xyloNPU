@@ -8,7 +8,7 @@ build-backend = "maturin"
 [project]
 name = "xylo-npu"
 version = "0.6.0"
-description = "LLM runtime with backends for Tensix, ARIES, DX-M1, QCS6490 and Apple Neural Engine"
+description = "LLM runtime with backends for Tensix, NPU40, DX-M1, QCS6490 and Apple Neural Engine"
 requires-python = ">=3.14"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
@@ -24,7 +24,7 @@ xylo-npu = "xylo_npu.cli:main"
 [project.entry-points."xylo_npu.backends.v1"]
 ane = "xylo_npu.plugins.ane:plugin"
 dx-m1 = "xylo_npu.plugins.dxm1:plugin"
-aries = "xylo_npu.plugins.aries:plugin"
+npu40 = "xylo_npu.plugins.npu40:plugin"
 tensix = "xylo_npu.plugins.tensix:plugin"
 qcs6490 = "xylo_npu.plugins.qcs6490:plugin"
 

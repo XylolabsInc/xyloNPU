@@ -70,7 +70,7 @@ class ChatTests(unittest.TestCase):
         choices = [c["choices"][0] for c in chunks]
         self.assertEqual(choices[0]["delta"], {"role": "assistant"})
         self.assertEqual(
-            "".join(c["delta"].get("content", "") for c in choices), "mock a"
+            "".join(c["delta"].get("content", "") for c in choices), "mock n"
         )
         self.assertEqual(choices[-1]["finish_reason"], "length")
 

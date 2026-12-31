@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0
      Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc. -->
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-label="xyloNPU: one LLM runtime for NPUs (DEEPX DX-M1, Mobilint ARIES, Tenstorrent Tensix, QCS6490 DragonWing, Apple Neural Engine)">
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-label="xyloNPU: one LLM runtime for NPUs (DEEPX DX-M1, NPU40, Tenstorrent Tensix, QCS6490 DragonWing, Apple Neural Engine)">
   <rect x="0.5" y="0.5" width="1279" height="319" rx="12" fill="#f6f8fa" stroke="#d1d9e0"/>
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
     <text x="60" y="165" font-size="100" font-weight="700" letter-spacing="-2" fill="#1f2328">xylo<tspan fill="#0969da">NPU</tspan></text>
@@ -13,7 +13,7 @@
     <path d="M784 58H824" stroke="#0969da" stroke-width="4"/>
     <path d="M773 58l14 -8v16zM835 58l-14 -8v16z" fill="#0969da"/>
     <rect x="836" y="87" width="384" height="44" fill="#ffffff" stroke="#1f2328" stroke-width="2"/>
-    <text x="856" y="119" font-size="29" font-weight="700" fill="#1f2328">Mobilint ARIES</text>
+    <text x="856" y="119" font-size="29" font-weight="700" fill="#1f2328">NPU40</text>
     <path d="M784 109H824" stroke="#0969da" stroke-width="4"/>
     <path d="M773 109l14 -8v16zM835 109l-14 -8v16z" fill="#0969da"/>
     <rect x="836" y="138" width="384" height="44" fill="#ffffff" stroke="#1f2328" stroke-width="2"/>

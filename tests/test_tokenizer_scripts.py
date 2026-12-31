@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
-"""The IDs that the ARIES tokenizer test in `backends/aries/tests` expects."""
+"""The IDs that the NPU40 tokenizer test in `backends/npu40/tests` expects."""
 
 import json
 import unittest

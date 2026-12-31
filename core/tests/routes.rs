@@ -7,7 +7,7 @@ use xylo_npu_core::{Catalog, Device, Error};
 fn published_names_select_one_backend_and_the_first_eligible_device() {
     let mut catalog = Catalog::default();
     for (id, name) in [
-        ("Qwen3.5-0.8B-Mobilint-ARIES", "aries"),
+        ("Qwen3.5-0.8B-NPU40", "npu40"),
         ("Qwen3-0.6B-DEEPX", "dx-m1"),
         ("example-CoreML-DEEPX", "dx-m1"),
         ("Llama-3.2-1B-Instruct-QC", "qcs6490"),

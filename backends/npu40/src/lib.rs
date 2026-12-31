@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Jiyong Youn (hletrd), Xylolabs Inc.
 
-//! Mobilint ARIES `.mxqpack` sessions on `mblt-open-runtime`'s `PackLlmRunner`.
+//! NPU40 `.n40pack` sessions on `npu40-open-runtime`'s `PackLlmRunner`.
 //!
-//! [`Mode::Device`] opens an MLA100. [`Mode::CpuSim`] runs the runtime's host reference
+//! [`Mode::Device`] opens a PCIe NPU card. [`Mode::CpuSim`] runs the runtime's host reference
 //! simulator of the card's arithmetic. [`Mode::Mock`] drives the same loader and dispatch code
 //! against the runtime's in-memory `MockDevice`.
 //!
@@ -12,8 +12,8 @@
 
 #![forbid(unsafe_code)]
 
-use aries_ext::{EntryKind, MxqPackArchive, PackBackend, PackLlmOptions, PackLlmRunner};
-use aries_rt::SimpleTokenizer;
+use npu40_ext::{EntryKind, N40PackArchive, PackBackend, PackLlmOptions, PackLlmRunner};
+use npu40_rt::SimpleTokenizer;
 use std::fmt::Display;
 use std::ops::ControlFlow;
 use std::os::unix::fs::FileTypeExt;
@@ -34,15 +34,15 @@ impl Mode {
         match id {
             "cpu-sim:0" => Ok(Self::CpuSim),
             "mock:0" => Ok(Self::Mock),
-            _ if id.starts_with("/dev/aries") => Ok(Self::Device(id.into())),
-            _ => Err(Error::Invalid(format!("unknown ARIES device {id}"))),
+            _ if id.starts_with("/dev/npu40") => Ok(Self::Device(id.into())),
+            _ => Err(Error::Invalid(format!("unknown NPU40 device {id}"))),
         }
     }
 
-    /// Run `f` as `aries-rt` does: its CpuSim follows the card's output order.
+    /// Run `f` as `npu40-rt` does: its CpuSim follows the card's output order.
     fn run<T>(&self, f: impl FnOnce() -> T) -> T {
         match self {
-            Self::CpuSim => aries_ext::with_cpu_sim_device_order(f),
+            Self::CpuSim => npu40_ext::with_cpu_sim_device_order(f),
             _ => f(),
         }
     }
@@ -71,7 +71,7 @@ pub struct PackInfo {
     pub own_chat_template: bool,
 }
 
-pub struct AriesPack {
+pub struct Npu40Pack {
     path: PathBuf,
     mode: Mode,
     context: usize,
@@ -100,16 +100,16 @@ fn add(total: &mut u64, bytes: u64) -> Result<()> {
 }
 
 fn device_bytes() -> u64 {
-    PackLlmOptions::default().num_banks as u64 * aries_mxq::ARIES_DRAM_BANK_BYTES
+    PackLlmOptions::default().num_banks as u64 * npu40_n40::NPU40_DRAM_BANK_BYTES
 }
 
-impl AriesPack {
+impl Npu40Pack {
     /// Read the pack's table of contents and architecture without loading weights.
     pub fn open(path: &Path, mode: Mode, context: usize) -> Result<Self> {
         if context == 0 {
             return Err(Error::Invalid("context must be positive".into()));
         }
-        let archive = MxqPackArchive::open(path).map_err(backend)?;
+        let archive = N40PackArchive::open(path).map_err(backend)?;
         // Every request is a chat, so refuse a pack without a chat template before loading it.
         let note = PackLlmRunner::validate_chat_template(path).map_err(|_| {
             Error::Unavailable(format!(
@@ -136,7 +136,7 @@ impl AriesPack {
         };
         for entry in &manifest.entries {
             match entry.kind {
-                EntryKind::MxqSubgraph | EntryKind::MoEExpert => {
+                EntryKind::N40Subgraph | EntryKind::MoEExpert => {
                     add(&mut info.npu_bytes, entry.raw_len)?;
                     info.subgraphs += 1;
                 }
@@ -167,7 +167,7 @@ impl AriesPack {
     fn runner(&self) -> Result<&PackLlmRunner> {
         self.runner
             .as_ref()
-            .ok_or_else(|| Error::Invalid("load the ARIES pack first".into()))
+            .ok_or_else(|| Error::Invalid("load the NPU40 pack first".into()))
     }
 
     /// Format one user turn with the pack's chat template and encode it with its tokenizer.
@@ -198,10 +198,10 @@ impl AriesPack {
     }
 }
 
-impl Backend for AriesPack {
+impl Backend for Npu40Pack {
     fn device(&self) -> Result<Device> {
         Ok(Device {
-            backend: "aries".into(),
+            backend: "npu40".into(),
             id: self.mode.id(),
         })
     }
@@ -225,7 +225,7 @@ impl Backend for AriesPack {
         })
     }
 
-    /// The pre-load plan counts NPU subgraphs against the card's banks. The pack path keeps
+    /// The pre-load plan counts NPU subgraphs against device memory. The pack path keeps
     /// its KV cache on the host, and the loader's DDR total is checked again after loading.
     fn memory_budget(&self, _repo: &str) -> Result<Budget> {
         Ok(Budget {
@@ -283,7 +283,7 @@ impl Backend for AriesPack {
         let runner = self
             .runner
             .as_mut()
-            .ok_or_else(|| Error::Invalid("load the ARIES pack first".into()))?;
+            .ok_or_else(|| Error::Invalid("load the NPU40 pack first".into()))?;
         let sorted = |ids: &[Token]| {
             let mut ids = ids.to_vec();
             ids.sort_unstable();
@@ -326,7 +326,7 @@ impl Backend for AriesPack {
     }
 }
 
-impl Drop for AriesPack {
+impl Drop for Npu40Pack {
     fn drop(&mut self) {
         let _ = self.close();
     }
@@ -338,19 +338,19 @@ mod tests {
 
     #[test]
     fn rejects_missing_or_foreign_files_before_loading() {
-        let dir = std::env::temp_dir().join(format!("xylo-npu-aries-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("xylo-npu-npu40-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let junk = dir.join("junk.mxqpack");
+        let junk = dir.join("junk.n40pack");
         std::fs::write(&junk, b"not a pack").unwrap();
-        for path in [dir.join("absent.mxqpack"), junk] {
-            assert!(AriesPack::open(&path, Mode::CpuSim, 64).is_err());
+        for path in [dir.join("absent.n40pack"), junk] {
+            assert!(Npu40Pack::open(&path, Mode::CpuSim, 64).is_err());
         }
         std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn device_ids_round_trip() {
-        for id in ["cpu-sim:0", "mock:0", "/dev/aries0", "/dev/aries1"] {
+        for id in ["cpu-sim:0", "mock:0", "/dev/npu40_0", "/dev/npu40_1"] {
             assert_eq!(Mode::parse(id).unwrap().id(), id);
         }
         for id in ["device", "sim", "/dev/dxrt0", ""] {

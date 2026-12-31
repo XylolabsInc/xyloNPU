@@ -3,9 +3,11 @@
 
 # Backends
 
+Does not support Mobilint NPUs.
+
 The suffix of the repo name picks the backend. [Usage](usage.md#modes) explains the mock, simulator and card modes.
 
-Without a downloaded export, `--mock` gives a fixed reply for DX-M1, ARIES, QCS6490 and Apple Neural Engine. The notes below say what it does with one.
+Without a downloaded export, `--mock` gives a fixed reply for DX-M1, NPU40, QCS6490 and Apple Neural Engine. The notes below say what it does with one.
 
 ## DEEPX DX-M1
 
@@ -22,9 +24,9 @@ The dense decoder reads numeric dimensions from `pack/dims.txt`. LFM3 packs need
 
 There is no simulator. With a downloaded export, `--mock` reads the dimensions, graph list and memory plan through dx-open-runtime and runs its token loop over scripted IDs.
 
-## Mobilint ARIES
+## NPU40
 
-Suffix `-Mobilint-ARIES`. With the `aries` [feature](#native-features), a downloaded `.mxqpack` runs on the first available ARIES device through the pack runner in [mblt-open-runtime](https://github.com/XylolabsInc/mblt-open-runtime), with chat formatting as in `aries-rt pack-llm --chat`.
+Suffix `-NPU40`. With the `npu40` [feature](#native-features), a downloaded `.n40pack` runs on the first available PCIe NPU card through the pack runner in [npu40-open-runtime](https://github.com/XylolabsInc/npu40-open-runtime), with chat formatting as in `npu40-rt pack-llm --chat`.
 
 | Runs on | Work |
 | --- | --- |
@@ -132,14 +134,14 @@ Packages compile on the first load. The cache lives under `~/Library/Caches/xylo
 
 ## Native features
 
-The `aries` and `dxm1` features are off by default. The workspace uses mblt-open-runtime v0.12.0 and dx-open-runtime v0.7.4. Build with stable Rust. The DX-M1 feature requires Rust 1.100 or newer. A build with the `aries` feature contains mblt-open-runtime, which is under the Xylolabs Proprietary License; xyloNPU's own source stays Apache-2.0.
+The `npu40` and `dxm1` features are off by default. The workspace uses npu40-open-runtime v0.14.0 and dx-open-runtime v0.7.4. Build with stable Rust. The DX-M1 feature requires Rust 1.100 or newer. A build with the `npu40` feature contains npu40-open-runtime, which is under the Xylolabs Proprietary License; xyloNPU's own source stays Apache-2.0.
 
-To run an export on the ARIES CPU simulator, build with the `aries` feature.
+To run an export on the NPU40 CPU simulator, build with the `npu40` feature.
 
 ```sh
-MATURIN_PEP517_ARGS="--features aries" uv pip install --reinstall-package xylo-npu '.[exports]'
-xylo-npu fetch Xylolabs/Qwen3.5-0.8B-Mobilint-ARIES
-xylo-npu run Xylolabs/Qwen3.5-0.8B-Mobilint-ARIES "What is 2+2?" --sim
+MATURIN_PEP517_ARGS="--features npu40" uv pip install --reinstall-package xylo-npu '.[exports]'
+xylo-npu fetch Xylolabs/Qwen3.5-0.8B-NPU40
+xylo-npu run Xylolabs/Qwen3.5-0.8B-NPU40 "What is 2+2?" --sim
 ```
 
 The `ane` feature is off by default and links Core ML on macOS. See [Mac setup](agent-quickstart.md#mac-setup).

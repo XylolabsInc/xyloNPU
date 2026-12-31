@@ -14,12 +14,12 @@ crate-type = ["cdylib"]
 
 [features]
 ane = ["dep:xylo-npu-ane"]
-aries = ["dep:xylo-npu-aries"]
+npu40 = ["dep:xylo-npu-npu40"]
 dxm1 = ["dep:xylo-npu-dxm1"]
 
 [dependencies]
 xylo-npu-core.workspace = true
-xylo-npu-aries = { path = "../backends/aries", optional = true }
+xylo-npu-npu40 = { path = "../backends/npu40", optional = true }
 xylo-npu-dxm1 = { path = "../backends/dxm1", optional = true }
 pyo3 = "0.30.1"
 

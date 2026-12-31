@@ -16,7 +16,7 @@ MESSAGES = [{"role": "user", "content": "안녕"}]
 class RuntimeTests(unittest.TestCase):
     def test_cli_and_binding_stream_same_reply_for_both_plugins(self):
         runtime = Runtime(mode="mock")
-        for repo, backend in zip(MOCK_MODELS, ("dx-m1", "aries"), strict=True):
+        for repo, backend in zip(MOCK_MODELS, ("dx-m1", "npu40"), strict=True):
             chunks = []
             answer = runtime.chat(repo, MESSAGES, stream=chunks.append)
             self.assertEqual(answer.backend, backend)
@@ -62,7 +62,7 @@ class RuntimeTests(unittest.TestCase):
     def test_cli_resolves_each_suffix(self):
         for repo, backend in (
             ("fixture/tiny-DEEPX", "dx-m1"),
-            ("fixture/tiny-Mobilint-ARIES", "aries"),
+            ("fixture/tiny-NPU40", "npu40"),
             ("fixture/tiny-QC", "qcs6490"),
         ):
             cli = subprocess.run(
@@ -104,7 +104,7 @@ class RuntimeTests(unittest.TestCase):
             ("placement", "on_device"),
             ("placement", "sim"),
             ("health", False),
-            ("device", ("aries", "mock:0")),
+            ("device", ("npu40", "mock:0")),
             ("memory_budget", Budget(10, 9, 1, 1)),
         ):
             session = Mock(wraps=DxM1())

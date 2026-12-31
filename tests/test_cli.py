@@ -36,8 +36,8 @@ class CliTests(unittest.TestCase):
             devices,
             {
                 "ane": ["mock:0"],
-                "aries": ["mock:0"],
                 "dx-m1": ["mock:0"],
+                "npu40": ["mock:0"],
                 "qcs6490": ["mock:0"],
                 "tensix": [],
             },
@@ -45,7 +45,7 @@ class CliTests(unittest.TestCase):
         for suffix, backend in [
             ("CoreML", "ane"),
             ("DEEPX", "dx-m1"),
-            ("Mobilint-ARIES", "aries"),
+            ("NPU40", "npu40"),
             ("QC", "qcs6490"),
             ("Tenstorrent-Tensix", "tensix"),
             ("tt-model", "tensix"),

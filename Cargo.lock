@@ -9,78 +9,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
-name = "aries-ext"
-version = "0.12.0"
-source = "git+https://github.com/XylolabsInc/mblt-open-runtime?tag=v0.12.0#2d0f198f7aa56f435c995279e138ae70646cd057"
-dependencies = [
- "aries-ioctl",
- "aries-mxq",
- "aries-prof",
- "aries-rt",
- "crc32fast",
- "libc",
- "libm",
- "lz4_flex",
- "memmap2",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "thiserror",
- "zstd",
-]
-
-[[package]]
-name = "aries-ioctl"
-version = "0.12.0"
-source = "git+https://github.com/XylolabsInc/mblt-open-runtime?tag=v0.12.0#2d0f198f7aa56f435c995279e138ae70646cd057"
-dependencies = [
- "libc",
- "serde",
- "thiserror",
-]
-
-[[package]]
-name = "aries-mxq"
-version = "0.12.0"
-source = "git+https://github.com/XylolabsInc/mblt-open-runtime?tag=v0.12.0#2d0f198f7aa56f435c995279e138ae70646cd057"
-dependencies = [
- "memmap2",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "thiserror",
-]
-
-[[package]]
-name = "aries-prof"
-version = "0.12.0"
-source = "git+https://github.com/XylolabsInc/mblt-open-runtime?tag=v0.12.0#2d0f198f7aa56f435c995279e138ae70646cd057"
-dependencies = [
- "aries-ioctl",
- "aries-mxq",
- "serde",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
-name = "aries-rt"
-version = "0.12.0"
-source = "git+https://github.com/XylolabsInc/mblt-open-runtime?tag=v0.12.0#2d0f198f7aa56f435c995279e138ae70646cd057"
-dependencies = [
- "aries-ioctl",
- "aries-mxq",
- "aries-prof",
- "memmap2",
- "png",
- "serde",
- "serde_json",
- "thiserror",
- "unicode-normalization-alignments",
- "zune-jpeg",
-]
-
-[[package]]
 name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -468,6 +396,78 @@ dependencies = [
 ]
 
 [[package]]
+name = "npu40-ext"
+version = "0.14.0"
+source = "git+https://github.com/XylolabsInc/npu40-open-runtime?rev=744b5744a66fa724787dabb0fd8fa0d701048c77#744b5744a66fa724787dabb0fd8fa0d701048c77"
+dependencies = [
+ "crc32fast",
+ "libc",
+ "libm",
+ "lz4_flex",
+ "memmap2",
+ "npu40-ioctl",
+ "npu40-n40",
+ "npu40-prof",
+ "npu40-rt",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror",
+ "zstd",
+]
+
+[[package]]
+name = "npu40-ioctl"
+version = "0.14.0"
+source = "git+https://github.com/XylolabsInc/npu40-open-runtime?rev=744b5744a66fa724787dabb0fd8fa0d701048c77#744b5744a66fa724787dabb0fd8fa0d701048c77"
+dependencies = [
+ "libc",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "npu40-n40"
+version = "0.14.0"
+source = "git+https://github.com/XylolabsInc/npu40-open-runtime?rev=744b5744a66fa724787dabb0fd8fa0d701048c77#744b5744a66fa724787dabb0fd8fa0d701048c77"
+dependencies = [
+ "memmap2",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror",
+]
+
+[[package]]
+name = "npu40-prof"
+version = "0.14.0"
+source = "git+https://github.com/XylolabsInc/npu40-open-runtime?rev=744b5744a66fa724787dabb0fd8fa0d701048c77#744b5744a66fa724787dabb0fd8fa0d701048c77"
+dependencies = [
+ "npu40-ioctl",
+ "npu40-n40",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "npu40-rt"
+version = "0.14.0"
+source = "git+https://github.com/XylolabsInc/npu40-open-runtime?rev=744b5744a66fa724787dabb0fd8fa0d701048c77#744b5744a66fa724787dabb0fd8fa0d701048c77"
+dependencies = [
+ "memmap2",
+ "npu40-ioctl",
+ "npu40-n40",
+ "npu40-prof",
+ "png",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "unicode-normalization-alignments",
+ "zune-jpeg",
+]
+
+[[package]]
 name = "objc2"
 version = "0.6.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -822,17 +822,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "xylo-npu-aries"
-version = "0.6.0"
-dependencies = [
- "aries-ext",
- "aries-mxq",
- "aries-rt",
- "serde_json",
- "xylo-npu-core",
-]
-
-[[package]]
 name = "xylo-npu-core"
 version = "0.6.0"
 
@@ -847,14 +836,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "xylo-npu-npu40"
+version = "0.6.0"
+dependencies = [
+ "npu40-ext",
+ "npu40-n40",
+ "npu40-rt",
+ "serde_json",
+ "xylo-npu-core",
+]
+
+[[package]]
 name = "xylo-npu-python"
 version = "0.6.0"
 dependencies = [
  "pyo3",
  "xylo-npu-ane",
- "xylo-npu-aries",
  "xylo-npu-core",
  "xylo-npu-dxm1",
+ "xylo-npu-npu40",
 ]
 
 [[package]]

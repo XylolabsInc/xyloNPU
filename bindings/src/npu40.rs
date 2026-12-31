@@ -4,26 +4,26 @@
 use crate::{stream, to_python};
 use pyo3::{prelude::*, types::PyDict};
 use std::path::PathBuf;
-use xylo_npu_aries::{AriesPack as Pack, Mode, Text};
+use xylo_npu_npu40::{Mode, Npu40Pack as Pack, Text};
 use xylo_npu_core::{Backend, Prompt, Token};
 
 #[pyclass(frozen)]
-pub struct AriesText(Text);
+pub struct Npu40Text(Text);
 
 #[pymethods]
-impl AriesText {
+impl Npu40Text {
     fn decode(&self, ids: Vec<Token>) -> PyResult<String> {
         self.0.decode(&ids).map_err(to_python)
     }
 }
 
-/// An ARIES `.mxqpack` on a card, the runtime's CpuSim or its mock device. Methods follow the Python
+/// An NPU40 `.n40pack` on a card, the runtime's CpuSim or its mock device. Methods follow the Python
 /// session protocol, except that the host adapter supplies `prepare` and `decode_text`.
 #[pyclass(unsendable)]
-pub struct AriesPack(Pack);
+pub struct Npu40Pack(Pack);
 
 #[pymethods]
-impl AriesPack {
+impl Npu40Pack {
     #[new]
     fn new(path: PathBuf, device: &str, context: usize) -> PyResult<Self> {
         let mode = Mode::parse(device).map_err(to_python)?;
@@ -79,8 +79,8 @@ impl AriesPack {
     }
 
     /// The tokenizer as its own object: `emit` decodes while `generate` borrows the session.
-    fn text(&self) -> PyResult<AriesText> {
-        self.0.text().map(AriesText).map_err(to_python)
+    fn text(&self) -> PyResult<Npu40Text> {
+        self.0.text().map(Npu40Text).map_err(to_python)
     }
 
     /// Generate greedily and call `emit(id)` for each ID that becomes text, as it is selected.

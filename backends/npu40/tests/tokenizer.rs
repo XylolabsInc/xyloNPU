@@ -4,7 +4,7 @@
 //! The runtime's tokenizer against Hugging Face `tokenizers` on scripts with combining marks.
 //! `tests/test_tokenizer_scripts.py` checks the stored IDs with the Python package.
 
-use aries_rt::SimpleTokenizer;
+use npu40_rt::SimpleTokenizer;
 use serde_json::Value;
 
 #[test]

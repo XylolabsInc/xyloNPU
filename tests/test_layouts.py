@@ -17,7 +17,7 @@ from xylo_npu.plugins.qcs6490 import FIXTURE, QnnLayout
 
 
 def pack_header(version):
-    first = struct.pack("<4sH42xQ4x", b"MXQP", version, 64)
+    first = struct.pack("<4sH42xQ4x", b"N40P", version, 64)
     return first + struct.pack("<I", zlib.crc32(first))
 
 
@@ -65,20 +65,20 @@ class LayoutTests(unittest.TestCase):
         self.assertIsNone(result["device"])
         return result["artifact"]
 
-    def test_mxqp_default_and_explicit_variant(self):
-        repo = "Xylolabs/gemma-4-E2B-it-Mobilint-ARIES"
-        self.put("default.mxqpack", pack_header(1))
-        pack = self.put("w4a8/quant.mxqpack", pack_header(2))
+    def test_n40p_default_and_explicit_variant(self):
+        repo = "Xylolabs/gemma-4-E2B-it-NPU40"
+        self.put("default.n40pack", pack_header(1))
+        pack = self.put("w4a8/quant.n40pack", pack_header(2))
         self.seal()
         self.assertEqual(self.inspect(repo)["version"], 1)
         self.assertEqual(self.inspect(repo, pack)["version"], 2)
         pack.write_bytes(pack_header(1))
         with self.assertRaisesRegex(ValueError, "SHA-256"):
             self.inspect(repo, pack)
-        self.put("bad.mxqpack", pack_header(3))
+        self.put("bad.n40pack", pack_header(3))
         self.seal()
         with self.assertRaisesRegex(ValueError, "v1 or v2"):
-            self.inspect(repo, self.root / "bad.mxqpack")
+            self.inspect(repo, self.root / "bad.n40pack")
 
     def test_dx_open_llm_shards_and_selected_graph(self):
         repo = "Xylolabs/Qwen3-0.6B-DEEPX"
@@ -258,19 +258,19 @@ class LayoutTests(unittest.TestCase):
                 exports.digests(self.root)
 
     def test_hub_snapshot_links_keep_the_selected_filename(self):
-        repo = "org/tiny-Mobilint-ARIES"
-        model = self.root / "models--org--tiny-Mobilint-ARIES"
+        repo = "org/tiny-NPU40"
+        model = self.root / "models--org--tiny-NPU40"
         snapshot = model / "snapshots" / ("b" * 40)
         snapshot.mkdir(parents=True)
         blob = model / "blobs" / ("a" * 64)
         blob.parent.mkdir()
         blob.write_bytes(pack_header(1))
-        local = snapshot / "tiny.mxqpack"
+        local = snapshot / "tiny.n40pack"
         local.symlink_to(blob)
         (snapshot / "MANIFEST").write_text(
-            f"{hashlib.sha256(blob.read_bytes()).hexdigest()}  tiny.mxqpack\n"
+            f"{hashlib.sha256(blob.read_bytes()).hexdigest()}  tiny.n40pack\n"
         )
-        self.assertEqual(self.inspect(repo, local)["file"], "tiny.mxqpack")
+        self.assertEqual(self.inspect(repo, local)["file"], "tiny.n40pack")
         local.unlink()
         local.symlink_to(self.put("foreign"))
         with self.assertRaisesRegex(ValueError, "outside"):

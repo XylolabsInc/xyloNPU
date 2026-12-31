@@ -10,8 +10,8 @@ Install xyloNPU with the [README](../README.md) first.
 | Option | What runs |
 | --- | --- |
 | `--mock` | Scripted token IDs. No model math |
-| `--sim` | ARIES CPU simulator or Tensix with a ttsim worker |
-| neither | MLA100, DX-M1, a Tenstorrent chip or Core ML on macOS |
+| `--sim` | NPU40 CPU simulator or Tensix with a ttsim worker |
+| neither | NPU40, DX-M1, a Tenstorrent chip or Core ML on macOS |
 
 A session that reports a different placement from the one you asked for is refused before any weights load.
 
@@ -20,9 +20,9 @@ A session that reports a different placement from the one you asked for is refus
 You need the card's driver, a build with the backend's [feature](backends.md#native-features) and a downloaded export:
 
 ```sh
-xylo-npu fetch Xylolabs/Qwen3-1.7B-Mobilint-ARIES     # 2 GB
-xylo-npu resolve Xylolabs/Qwen3-1.7B-Mobilint-ARIES   # aries  /dev/aries0  <path>
-xylo-npu run Xylolabs/Qwen3-1.7B-Mobilint-ARIES "Hello"
+xylo-npu fetch Xylolabs/Qwen3-1.7B-NPU40     # 2 GB
+xylo-npu resolve Xylolabs/Qwen3-1.7B-NPU40   # npu40  /dev/npu400  <path>
+xylo-npu run Xylolabs/Qwen3-1.7B-NPU40 "Hello"
 ```
 
 The text prints as it is generated. `resolve` and `run` then say on stderr which work the NPU did and which the host did. With `--json`, `placement` is `on_device` when the whole model runs on the card and `hybrid` when it is split. [Backends](backends.md) has the split for each chip.
@@ -64,9 +64,9 @@ curl -N http://127.0.0.1:8000/v1/chat/completions \
 
 The stream ends with `data: [DONE]`. Leave out `"stream":true` to get one JSON reply.
 
-The server listens on loopback and handles one text chat at a time with greedy decoding. It accepts `max_completion_tokens` or `max_tokens`, and rejects fields it doesn't know. `--model` names a model to serve and can be repeated; `--path REPO=PATH` points one at local files. The server resolves every model before it starts. A downloaded ARIES pack takes a single user message, with no system prompt or earlier turns.
+The server listens on loopback and handles one text chat at a time with greedy decoding. It accepts `max_completion_tokens` or `max_tokens`, and rejects fields it doesn't know. `--model` names a model to serve and can be repeated; `--path REPO=PATH` points one at local files. The server resolves every model before it starts. A downloaded NPU40 pack takes a single user message, with no system prompt or earlier turns.
 
-With an MLA100 or DX-M1 export, the first request loads the model, and it stays on the card for later requests. A request for another `--model` replaces it. The server can reuse the model after it rejects a prompt or a streaming client disconnects. It closes the session after an unhandled backend error and loads the model again for the next request. It notices a client that disconnects only while it streams; other replies run to their token limit. Stop the server with Ctrl-C or `kill` to free the card. `serve` has no `--tensix` option, so it cannot open a Tenstorrent chip.
+With an NPU40 or DX-M1 export, the first request loads the model, and it stays on the card for later requests. A request for another `--model` replaces it. The server can reuse the model after it rejects a prompt or a streaming client disconnects. It closes the session after an unhandled backend error and loads the model again for the next request. It notices a client that disconnects only while it streams; other replies run to their token limit. Stop the server with Ctrl-C or `kill` to free the card. `serve` has no `--tensix` option, so it cannot open a Tenstorrent chip.
 
 Core ML also keeps the loaded model between requests. Each reply gets fresh state, including the first request after a streaming client disconnects. Stop the server the same way to release the models.
 
@@ -76,13 +76,13 @@ Core ML also keeps the loaded model between requests. Each reply gets fresh stat
 
 ```sh
 uv pip install '.[exports]'
-xylo-npu fetch Xylolabs/Qwen3.5-0.8B-Mobilint-ARIES     # 1.3 GB
-xylo-npu doctor Xylolabs/Qwen3.5-0.8B-Mobilint-ARIES
+xylo-npu fetch Xylolabs/Qwen3.5-0.8B-NPU40     # 1.3 GB
+xylo-npu doctor Xylolabs/Qwen3.5-0.8B-NPU40
 ```
 
-`doctor` checks the files against the export's SHA-256 manifest and reports what it holds. When a route is available, it also checks that an ARIES pack has a usable chat template, and fails without one even when the files are fine. The manifest and the files must come from the same revision.
+`doctor` checks the files against the export's SHA-256 manifest and reports what it holds. When a route is available, it also checks that an NPU40 pack has a usable chat template, and fails without one even when the files are fine. The manifest and the files must come from the same revision.
 
-ARIES repos can hold several packs. `fetch` takes the first top-level pack in `MANIFEST`, which is the one the model card recommends. When given a directory, `run` uses that pack if present or the sole top-level pack in the directory. To choose a pack explicitly, name it with `fetch --file` and pass the file with `--path`.
+NPU40 repos can hold several packs. `fetch` takes the first top-level pack in `MANIFEST`, which is the one the model card recommends. When given a directory, `run` uses that pack if present or the sole top-level pack in the directory. To choose a pack explicitly, name it with `fetch --file` and pass the file with `--path`.
 
 Exceptions:
 
@@ -93,7 +93,7 @@ What `--path` should point at:
 
 | Export | Path |
 | --- | --- |
-| ARIES | The directory with `MANIFEST` and its first `.mxqpack`, or the exact file when you want another variant. `MANIFEST` stays at the export root |
+| NPU40 | The directory with `MANIFEST` and its first `.n40pack`, or the exact file when you want another variant. `MANIFEST` stays at the export root |
 | DEEPX | The directory with `MANIFEST.json`, `pack/` and `graphs/`. `doctor` also takes a single `.dxnn` file |
 | Tensix | A packed variant such as `bfp4-packed/`, a directory whose `manifest.json` lists SHA-256 digests, or a `-tt-model` bundle. A bundle holds metadata only; its weights are a separate download |
 | QC | The directory with `MANIFEST` and the QNN `manifest.json` |
