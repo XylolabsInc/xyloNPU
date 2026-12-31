@@ -11,7 +11,7 @@ Without a downloaded export, `--mock` gives a fixed reply for DX-M1, NPU40, QCS6
 
 ## DEEPX DX-M1
 
-Suffix `-DEEPX`. With the `dxm1` [feature](#native-features), a downloaded export runs on `/dev/dxrt0` through the dense decoder in [dx-open-runtime](https://github.com/XylolabsInc/xylo-npu-runtime). xyloNPU uses batched prefill graphs from `prefill*/` or `graphs/` when available. It uses fast math and caps host threads at six, as in the [Qwen3-0.6B-DEEPX example](https://huggingface.co/Xylolabs/Qwen3-0.6B-DEEPX).
+Suffix `-DEEPX`. With the `dxm1` [feature](#native-features), a downloaded export runs on `/dev/dxrt0` through the dense decoder in [xylo-npu-runtime](https://github.com/XylolabsInc/xylo-npu-runtime). xyloNPU uses batched prefill graphs from `prefill*/` or `graphs/` when available. It uses fast math and caps host threads at six, as in the [Qwen3-0.6B-DEEPX example](https://huggingface.co/Xylolabs/Qwen3-0.6B-DEEPX).
 
 | Runs on | Work |
 | --- | --- |
@@ -26,7 +26,7 @@ There is no simulator. With a downloaded export, `--mock` reads the dimensions, 
 
 ## NPU40
 
-Suffix `-NPU40`. With the `npu40` [feature](#native-features), a downloaded `.n40pack` runs on the first available PCIe NPU card through the pack runner in [npu40-open-runtime](https://github.com/XylolabsInc/xylo-npu-runtime), with chat formatting as in `npu40-rt pack-llm --chat`.
+Suffix `-NPU40`. With the `npu40` [feature](#native-features), a downloaded `.n40pack` runs on the first available PCIe NPU card through the pack runner in [xylo-npu-runtime](https://github.com/XylolabsInc/xylo-npu-runtime), with chat formatting as in `npu40-rt pack-llm --chat`.
 
 | Runs on | Work |
 | --- | --- |
@@ -134,7 +134,7 @@ Packages compile on the first load. The cache lives under `~/Library/Caches/xylo
 
 ## Native features
 
-The `npu40` and `dxm1` features are off by default. The workspace uses npu40-open-runtime v0.14.0 and dx-open-runtime v0.7.4. Build with stable Rust. The DX-M1 feature requires Rust 1.100 or newer. A build with the `npu40` feature contains npu40-open-runtime, which is under the Xylolabs Proprietary License; xyloNPU's own source stays Apache-2.0.
+The `npu40` and `dxm1` features are off by default. The workspace uses xylo-npu-runtime v0.14.0 and dx-open-runtime v0.7.4. Build with stable Rust. The DX-M1 feature requires Rust 1.100 or newer. A build with the `npu40` feature contains xylo-npu-runtime, which is under Apache-2.0 (xylo-npu-runtime); xyloNPU's own source stays Apache-2.0.
 
 To run an export on the NPU40 CPU simulator, build with the `npu40` feature.
 
