@@ -134,7 +134,7 @@ Packages compile on the first load. The cache lives under `~/Library/Caches/xylo
 
 ## Native features
 
-The `npu40` and `dxm1` features are off by default. The workspace uses xylo-npu-runtime v0.14.0 and xylo-npu-runtime v0.7.4 (then named dx-open-runtime). Build with stable Rust. The DX-M1 feature requires Rust 1.100 or newer. A build with the `npu40` feature contains xylo-npu-runtime, which is under Apache-2.0; xyloNPU's own source stays Apache-2.0.
+The `npu40` and `dxm1` features are off by default. The `npu40` feature uses xylo-npu-runtime 0.14.0, and the `dxm1` feature uses the DX-M1 code from xylo-npu-runtime v0.7.4, formerly dx-open-runtime. Build with stable Rust. The DX-M1 feature requires Rust 1.100 or newer. A build with the `npu40` feature contains xylo-npu-runtime, which is under Apache-2.0; xyloNPU's own source stays Apache-2.0.
 
 To run an export on the NPU40 CPU simulator, build with the `npu40` feature.
 
