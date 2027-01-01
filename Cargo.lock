@@ -199,7 +199,7 @@ dependencies = [
 [[package]]
 name = "dx-llm"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
+source = "git+https://github.com/XylolabsInc/xylo-npu-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
 dependencies = [
  "bytemuck",
  "dx-pack",
@@ -214,12 +214,12 @@ dependencies = [
 [[package]]
 name = "dx-math"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
+source = "git+https://github.com/XylolabsInc/xylo-npu-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
 
 [[package]]
 name = "dx-pack"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
+source = "git+https://github.com/XylolabsInc/xylo-npu-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
 dependencies = [
  "bytemuck",
  "crc32fast",
@@ -236,7 +236,7 @@ dependencies = [
 [[package]]
 name = "dx-profiler"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
+source = "git+https://github.com/XylolabsInc/xylo-npu-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
 dependencies = [
  "dxnn",
  "serde",
@@ -246,7 +246,7 @@ dependencies = [
 [[package]]
 name = "dx-rt"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
+source = "git+https://github.com/XylolabsInc/xylo-npu-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
 dependencies = [
  "bytemuck",
  "dx-uapi",
@@ -257,7 +257,7 @@ dependencies = [
 [[package]]
 name = "dx-uapi"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
+source = "git+https://github.com/XylolabsInc/xylo-npu-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
 dependencies = [
  "dx-math",
  "libc",
@@ -266,7 +266,7 @@ dependencies = [
 [[package]]
 name = "dxnn"
 version = "3.1.0"
-source = "git+https://github.com/XylolabsInc/dx-open-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
+source = "git+https://github.com/XylolabsInc/xylo-npu-runtime?tag=v0.7.4#5e4ee747e63ebb15b799fb0090c5d0767bd60b54"
 dependencies = [
  "bytemuck",
 ]
