@@ -16,9 +16,9 @@ publish = false
 # Pinned public runtimes. Update the tag and Cargo.lock together.
 [workspace.dependencies]
 xylo-npu-core = { path = "core" }
-npu40-ext = { git = "https://github.com/XylolabsInc/xylo-npu-runtime", rev = "dd5fa256b0eff74b9579373664905542ee98b27c" }
-npu40-rt = { git = "https://github.com/XylolabsInc/xylo-npu-runtime", rev = "dd5fa256b0eff74b9579373664905542ee98b27c" }
-npu40-n40 = { git = "https://github.com/XylolabsInc/xylo-npu-runtime", rev = "dd5fa256b0eff74b9579373664905542ee98b27c" }
+npu40-ext = { git = "https://github.com/XylolabsInc/xylo-npu-runtime", rev = "b57cfa9e05bf6066dfa7dfd5aca4f16909b8699e" }
+npu40-rt = { git = "https://github.com/XylolabsInc/xylo-npu-runtime", rev = "b57cfa9e05bf6066dfa7dfd5aca4f16909b8699e" }
+npu40-n40 = { git = "https://github.com/XylolabsInc/xylo-npu-runtime", rev = "b57cfa9e05bf6066dfa7dfd5aca4f16909b8699e" }
 dx-llm = { git = "https://github.com/XylolabsInc/xylo-npu-runtime", tag = "v0.7.4" }
 dx-pack = { git = "https://github.com/XylolabsInc/xylo-npu-runtime", tag = "v0.7.4" }
 dx-rt = { git = "https://github.com/XylolabsInc/xylo-npu-runtime", tag = "v0.7.4" }
